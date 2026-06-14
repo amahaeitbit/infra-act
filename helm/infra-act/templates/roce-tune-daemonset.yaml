@@ -1,0 +1,98 @@
+{{- if .Values.roce.enabled }}
+{{- $ns := include "infra-act.namespace" . }}
+{{- $r := .Values.roce }}
+# -----------------------------------------------------------------------------
+# RoCE tuning DaemonSet: renders PFC/ECN/DCQCN settings from values.yaml and
+# applies them to every RoCE NIC on every target node. Re-runs on restart and
+# can be "kicked" by the self-healing controller (stage 1: reapplyRoceTuning).
+# -----------------------------------------------------------------------------
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: roce-tune-script
+  namespace: {{ $ns }}
+  labels:
+    {{- include "infra-act.labels" . | nindent 4 }}
+data:
+  tuning.env: |
+    # RoCE traffic class
+    ROCE_DSCP={{ $r.trafficClass.dscp }}
+    ROCE_PRIO={{ $r.trafficClass.priority }}
+    ROCE_TOS={{ mul $r.trafficClass.dscp 4 }}
+    CNP_DSCP={{ $r.cnp.dscp }}
+    CNP_PRIO={{ $r.cnp.priority }}
+    MTU={{ .Values.hardware.mtu }}
+    # PFC
+    PFC_ENABLED={{ $r.pfc.enabled }}
+    PFC_MASK={{ $r.pfc.priorityMask | quote }}
+    PFC_TRUST={{ $r.pfc.trust }}
+    ETS_ENABLED={{ $r.pfc.ets.enabled }}
+    ETS_TCBW={{ $r.pfc.ets.tcBandwidth | quote }}
+    # ECN
+    ECN_ENABLED={{ $r.ecn.enabled }}
+    ECN_NP_ENABLE={{ $r.ecn.roceNpEnable }}
+    ECN_RP_ENABLE={{ $r.ecn.roceRpEnable }}
+    # DCQCN reaction point
+    DCQCN_ENABLED={{ $r.dcqcn.enabled }}
+    RPG_AI_RATE={{ $r.dcqcn.reactionPoint.rpgAiRate }}
+    RPG_HAI_RATE={{ $r.dcqcn.reactionPoint.rpgHaiRate }}
+    RPG_TIME_RESET={{ $r.dcqcn.reactionPoint.rpgTimeReset }}
+    RPG_BYTE_RESET={{ $r.dcqcn.reactionPoint.rpgByteReset }}
+    RPG_THRESHOLD={{ $r.dcqcn.reactionPoint.rpgThreshold }}
+    RATE_REDUCE_MONITOR_PERIOD={{ $r.dcqcn.reactionPoint.rateReduceMonitorPeriod }}
+    CLAMP_TGT_RATE={{ $r.dcqcn.reactionPoint.clampTgtRate }}
+    # DCQCN notification point
+    MIN_TIME_BETWEEN_CNPS={{ $r.dcqcn.notificationPoint.minTimeBetweenCnpsUsec }}
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: roce-tune
+  namespace: {{ $ns }}
+  labels:
+    {{- include "infra-act.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: infra-act
+      app.kubernetes.io/component: roce-tune
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: infra-act
+        app.kubernetes.io/component: roce-tune
+    spec:
+      hostNetwork: true
+      hostPID: true
+      nodeSelector:
+        {{- toYaml .Values.hardware.nodeSelector | nindent 8 }}
+      tolerations:
+        - operator: Exists
+      containers:
+        - name: roce-tune
+          image: nvcr.io/nvidia/mellanox/rdma-tools:latest
+          securityContext:
+            privileged: true
+          command: ["/bin/bash", "/opt/infra-act/apply-roce-tuning.sh"]
+          env:
+            - name: ROCE_IFACES
+              # comma list; empty = autodetect all mlx5 netdevs
+              value: ""
+          volumeMounts:
+            - { name: tuning-env, mountPath: /opt/infra-act/tuning.env, subPath: tuning.env }
+            - { name: tune-script, mountPath: /opt/infra-act/apply-roce-tuning.sh, subPath: apply-roce-tuning.sh }
+            - { name: sys, mountPath: /sys }
+          # Keep the pod alive and re-assert tuning periodically (idempotent).
+          lifecycle: {}
+      volumes:
+        - name: tuning-env
+          configMap:
+            name: roce-tune-script
+            items: [{ key: tuning.env, path: tuning.env }]
+        - name: tune-script
+          configMap:
+            name: roce-tune-apply
+            items: [{ key: apply-roce-tuning.sh, path: apply-roce-tuning.sh }]
+        - name: sys
+          hostPath: { path: /sys }
+{{- end }}

@@ -1,0 +1,70 @@
+{{- if .Values.alertAgent.enabled }}
+{{- $ns := include "infra-act.namespace" . }}
+{{- $a := .Values.alertAgent }}
+# -----------------------------------------------------------------------------
+# Alert agent: watches RoCE/GPU node health + remediation events and pushes
+# Photon notifications to the administrator. Reuses the infra-act-healer RBAC
+# (read nodes/events). See self-healing/alert-agent.py.
+# -----------------------------------------------------------------------------
+{{- if not $a.photon.existingSecret }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: infra-act-photon
+  namespace: {{ $ns }}
+  labels:
+    {{- include "infra-act.labels" . | nindent 4 }}
+type: Opaque
+stringData:
+  PHOTON_URL: {{ $a.photon.url | quote }}
+  PHOTON_TOKEN: {{ $a.photon.token | quote }}
+  PHOTON_USER: {{ $a.photon.user | quote }}
+---
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: infra-act-alert-agent
+  namespace: {{ $ns }}
+  labels:
+    {{- include "infra-act.labels" . | nindent 4 }}
+    app.kubernetes.io/component: alert-agent
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: infra-act
+      app.kubernetes.io/component: alert-agent
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: infra-act
+        app.kubernetes.io/component: alert-agent
+    spec:
+      serviceAccountName: infra-act-healer
+      containers:
+        - name: agent
+          image: {{ .Values.selfHealing.image }}
+          command: ["python3", "/opt/infra-act/alert-agent.py"]
+          env:
+            - { name: ADMIN_NAME,   value: {{ $a.adminName | quote }} }
+            - { name: CLUSTER_NAME, value: {{ $a.clusterName | quote }} }
+            - { name: POLL_SECONDS, value: {{ $a.pollSeconds | quote }} }
+            - { name: DEDUP_SECONDS, value: {{ $a.dedupSeconds | quote }} }
+            - { name: MIN_SEVERITY, value: {{ $a.minSeverity | quote }} }
+            - name: PHOTON_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $a.photon.existingSecret | default "infra-act-photon" }}
+                  key: PHOTON_URL
+            - name: PHOTON_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $a.photon.existingSecret | default "infra-act-photon" }}
+                  key: PHOTON_TOKEN
+            - name: PHOTON_USER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $a.photon.existingSecret | default "infra-act-photon" }}
+                  key: PHOTON_USER
+{{- end }}

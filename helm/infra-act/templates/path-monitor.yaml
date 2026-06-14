@@ -1,0 +1,131 @@
+{{- if .Values.pathMonitor.enabled }}
+{{- $ns := include "infra-act.namespace" . }}
+{{- $pm := .Values.pathMonitor }}
+# -----------------------------------------------------------------------------
+# Path monitor: per-node DaemonSet that checks BGP/BFD + ECMP path health and
+# writes BGPHealthy / PathHealthy node conditions. Reuses infra-act-healer RBAC.
+# See path-monitor/path-monitor.py and docs/bgp-evpn.md.
+# -----------------------------------------------------------------------------
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: infra-act-path-monitor
+  namespace: {{ $ns }}
+  labels:
+    {{- include "infra-act.labels" . | nindent 4 }}
+    app.kubernetes.io/component: path-monitor
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: infra-act
+      app.kubernetes.io/component: path-monitor
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: infra-act
+        app.kubernetes.io/component: path-monitor
+    spec:
+      serviceAccountName: infra-act-healer
+      hostNetwork: true            # needs the host routing table + uplinks
+      nodeSelector:
+        {{- toYaml .Values.hardware.nodeSelector | nindent 8 }}
+      tolerations:
+        - operator: Exists
+      containers:
+        - name: path-monitor
+          image: {{ .Values.selfHealing.image }}
+          securityContext:
+            capabilities:
+              add: ["NET_RAW", "NET_ADMIN"]   # ping + read routes
+          command: ["python3", "/opt/infra-act/path-monitor.py"]
+          env:
+            - name: NODE_NAME
+              valueFrom: { fieldRef: { fieldPath: spec.nodeName } }
+            - { name: PROBE_INTERVAL,    value: "{{ $pm.intervalSeconds }}" }
+            - { name: MIN_ECMP_PATHS,    value: "{{ $pm.minEcmpPaths }}" }
+            - { name: MAX_PATH_LOSS_PCT, value: "{{ $pm.maxPathLossPct }}" }
+            - { name: MAX_PATH_RTT_MS,   value: "{{ $pm.maxPathRttMs }}" }
+            - name: REMOTE_PREFIXES
+              value: "{{ join "," $pm.remotePrefixes }}"
+{{- end }}
+{{- if and .Values.bgp.enabled .Values.bgp.hostRouting }}
+---
+# Optional: FRR on the GPU node for BGP-to-host / EVPN multihoming.
+{{- $ns := include "infra-act.namespace" . }}
+{{- $b := .Values.bgp }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: infra-act-frr
+  namespace: {{ $ns }}
+
+  labels:
+    {{- include "infra-act.labels" . | nindent 4 }}
+data:
+  daemons: |
+    bgpd=yes
+    bfdd=yes
+    zebra=yes
+  frr.conf: |
+    frr defaults datacenter
+    !
+    router bgp {{ $b.asnBase }}
+     bgp router-id-source {{ $b.routerIdFrom }}
+     neighbor uplink peer-group
+     neighbor uplink remote-as external
+     {{- if $b.bfd.enabled }}
+     neighbor uplink bfd
+     {{- end }}
+     {{- range $b.uplinks }}
+     neighbor {{ . }} interface peer-group uplink
+     {{- end }}
+     address-family ipv4 unicast
+      redistribute connected
+      maximum-paths {{ $b.ecmpMaxPaths }}
+     exit-address-family
+     {{- if $b.evpn.enabled }}
+     address-family l2vpn evpn
+      neighbor uplink activate
+      advertise-all-vni
+     exit-address-family
+     {{- end }}
+    !
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: infra-act-frr
+  namespace: {{ $ns }}
+  labels:
+    {{- include "infra-act.labels" . | nindent 4 }}
+    app.kubernetes.io/component: frr
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: infra-act
+      app.kubernetes.io/component: frr
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: infra-act
+        app.kubernetes.io/component: frr
+    spec:
+      hostNetwork: true
+      hostPID: true
+      nodeSelector:
+        {{- toYaml .Values.hardware.nodeSelector | nindent 8 }}
+      tolerations:
+        - operator: Exists
+      containers:
+        - name: frr
+          image: quay.io/frrouting/frr:9.1.0
+          securityContext:
+            privileged: true
+          volumeMounts:
+            - { name: frr-conf, mountPath: /etc/frr/frr.conf, subPath: frr.conf }
+            - { name: frr-conf, mountPath: /etc/frr/daemons, subPath: daemons }
+      volumes:
+        - name: frr-conf
+          configMap:
+            name: infra-act-frr
+{{- end }}

@@ -1,0 +1,19 @@
+# SriovNetwork -> generates a NetworkAttachmentDefinition consumable by Multus.
+# vlanQoS=3 tags egress traffic on the RoCE priority (matches PFC class).
+apiVersion: sriovnetwork.openshift.io/v1
+kind: SriovNetwork
+metadata:
+  name: roce-sriov-net
+  namespace: sriov-network-operator
+spec:
+  resourceName: rdma_shared_devices_a
+  networkNamespace: infra-act
+  vlanQoS: 3
+  spoofChk: "off"
+  trust: "on"
+  ipam: |
+    {
+      "type": "whereabouts",
+      "range": "192.168.50.0/24",
+      "gateway": "192.168.50.1"
+    }

@@ -1,0 +1,22 @@
+# Raw (non-Helm) SR-IOV node policy — provisions VFs on the ConnectX PFs.
+# Edit nicSelector/pfNames/deviceID to match your hardware (see `make preflight`).
+apiVersion: sriovnetwork.openshift.io/v1
+kind: SriovNetworkNodePolicy
+metadata:
+  name: infra-act-roce-policy
+  namespace: sriov-network-operator
+spec:
+  resourceName: rdma_shared_devices_a
+  nodeSelector:
+    feature.node.kubernetes.io/pci-15b3.present: "true"
+  numVfs: 8
+  priority: 99
+  mtu: 9000
+  isRdma: true
+  deviceType: netdevice
+  nicSelector:
+    vendor: "15b3"
+    deviceID: "101b"
+    pfNames:
+      - ens1f0
+      - ens1f1

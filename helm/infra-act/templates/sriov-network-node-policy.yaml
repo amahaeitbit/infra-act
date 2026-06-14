@@ -1,0 +1,27 @@
+{{- if .Values.sriov.enabled }}
+# Dynamically provisions VFs on the ConnectX PFs and advertises them as an RDMA
+# resource (rdma/<resourceName>). The SR-IOV Network Operator reconciles this.
+apiVersion: sriovnetwork.openshift.io/v1
+kind: SriovNetworkNodePolicy
+metadata:
+  name: infra-act-roce-policy
+  namespace: sriov-network-operator
+  labels:
+    {{- include "infra-act.labels" . | nindent 4 }}
+spec:
+  resourceName: {{ .Values.sriov.resourceName }}
+  nodeSelector:
+    {{- toYaml .Values.hardware.nodeSelector | nindent 4 }}
+  numVfs: {{ .Values.sriov.numVfs }}
+  priority: 99
+  mtu: {{ .Values.hardware.mtu }}
+  isRdma: {{ .Values.sriov.isRdma }}
+  deviceType: {{ .Values.sriov.deviceType }}
+  nicSelector:
+    vendor: "{{ .Values.hardware.vendor }}"
+    deviceID: "{{ index .Values.hardware.deviceIDs 0 }}"
+    pfNames:
+      {{- range .Values.hardware.pfNames }}
+      - {{ . }}
+      {{- end }}
+{{- end }}

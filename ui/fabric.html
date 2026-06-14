@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>infra-act · RoCE Fabric & Network Dashboard</title>
+<style>
+  :root{
+    --ivory:#F7F4EE; --paper:#FFFFFF; --paper-2:#FBF9F4;
+    --ink:#1A1915; --ink-2:#55514A; --ink-3:#8A857C; --line:#E7E2D8;
+    --clay:#E8623B; --clay-deep:#CF4118; --clay-soft:#FCE0D6;
+    --green:#5B8C6E; --green-soft:#E4EEE6; --amber:#C9971F; --amber-soft:#F6ECCF;
+    --red:#C0492F; --red-soft:#F4DED7;
+    --radius:16px; --radius-sm:10px;
+    --shadow:0 1px 2px rgba(26,25,21,.04), 0 8px 28px rgba(26,25,21,.06);
+    --mono:"SF Mono",ui-monospace,"JetBrains Mono",Menlo,Consolas,monospace;
+    --sans:"Styrene B",-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,system-ui,sans-serif;
+  }
+  *{box-sizing:border-box} html,body{margin:0;padding:0}
+  body{background:var(--ivory);color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased;line-height:1.5}
+  ::selection{background:var(--clay-soft)}
+  .wrap{max-width:1180px;margin:0 auto;padding:32px 28px 80px}
+  header.top{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+  .brand{display:flex;align-items:center;gap:14px}
+  .logo{width:40px;height:40px;border-radius:11px;flex:none;
+    background:radial-gradient(120% 120% at 30% 20%,#E68E6E,var(--clay) 55%,var(--clay-deep));
+    display:grid;place-items:center;color:#fff;font-weight:700;font-size:18px;box-shadow:var(--shadow)}
+  .brand h1{font-size:21px;letter-spacing:-.02em;margin:0;font-weight:650}
+  .brand p{margin:0;color:var(--ink-3);font-size:13px}
+  .pillbar{display:flex;gap:8px;align-items:center}
+  .navlink{font-size:13.5px;color:var(--ink-2);text-decoration:none;padding:8px 14px;border-radius:999px;border:1px solid transparent}
+  .navlink:hover{background:var(--paper);border-color:var(--line)}
+  .navlink.active{background:var(--paper);border-color:var(--line);color:var(--ink)}
+  .pill{font-size:12.5px;color:var(--ink-2);background:var(--paper);border:1px solid var(--line);
+    padding:7px 13px;border-radius:999px;display:flex;align-items:center;gap:7px}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--green)}
+  .dot.amber{background:var(--amber)} .dot.red{background:var(--red)}
+  .dot.live{animation:pulse 1.8s infinite}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(91,140,110,.45)}70%{box-shadow:0 0 0 7px rgba(91,140,110,0)}100%{box-shadow:0 0 0 0 rgba(91,140,110,0)}}
+
+  .hero{margin:26px 0 22px;padding:26px 30px;border-radius:var(--radius);
+    background:linear-gradient(180deg,#FFFDF9,#FBF7F0);border:1px solid var(--line);box-shadow:var(--shadow);position:relative;overflow:hidden}
+  .hero h2{margin:0 0 8px;font-size:27px;letter-spacing:-.025em;font-weight:680}
+  .hero p{margin:0;color:var(--ink-2);font-size:15px;max-width:680px}
+  .hero .accentline{position:absolute;right:-40px;top:-40px;width:220px;height:220px;border-radius:50%;
+    background:radial-gradient(closest-side,var(--clay-soft),transparent);opacity:.8}
+
+  .section-title{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3);font-weight:650;margin:28px 4px 14px}
+  .card{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:22px}
+  .card h3{margin:0 0 3px;font-size:15.5px;font-weight:640;display:flex;align-items:center;gap:9px}
+  .card .sub{color:var(--ink-3);font-size:12.5px;margin:0 0 14px}
+  .tag{font-size:10.5px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--clay-deep);
+    background:var(--clay-soft);padding:3px 8px;border-radius:6px}
+  .grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+  @media(max-width:920px){.grid-3{grid-template-columns:1fr}}
+
+  /* ---- topology ---- */
+  .topo{position:relative;width:100%;height:340px;background:var(--paper-2);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+  .topo svg{position:absolute;inset:0;width:100%;height:100%}
+  .nodebox{position:absolute;transform:translate(-50%,-50%);background:var(--paper);border:1px solid var(--line);
+    border-radius:12px;padding:9px 13px;text-align:center;box-shadow:var(--shadow);min-width:120px;transition:.25s}
+  .nodebox .nm{font-weight:650;font-size:13px}
+  .nodebox .mt{font-size:10.5px;color:var(--ink-3);font-family:var(--mono);margin-top:2px}
+  .nodebox.spine{background:#1C1A16;color:#F2ECDD;border-color:#2A2722}
+  .nodebox.spine .mt{color:#9b9486}
+  .nodebox.leaf.bad{border-color:#EBC9BF;background:linear-gradient(0deg,#FDF3EF,#FFFCFB)}
+  .nodebox .stbadge{display:inline-block;margin-top:5px;font-size:10px;font-weight:650;padding:2px 8px;border-radius:999px}
+  .stbadge.ok{color:var(--green);background:var(--green-soft)} .stbadge.bad{color:var(--red);background:var(--red-soft)}
+
+  /* ---- tables ---- */
+  .tbl{width:100%;border-collapse:collapse;font-size:12.5px}
+  .tbl th{text-align:left;color:var(--ink-3);font-weight:600;font-size:11px;letter-spacing:.04em;text-transform:uppercase;padding:7px 8px;border-bottom:1px solid var(--line)}
+  .tbl td{padding:8px 8px;border-bottom:1px solid var(--line);font-family:var(--mono)}
+  .tbl tr:last-child td{border-bottom:none}
+  .st{font-weight:650;padding:2px 8px;border-radius:999px;font-size:11px}
+  .st.up{color:var(--green);background:var(--green-soft)} .st.down{color:var(--red);background:var(--red-soft)}
+  .st.deg{color:var(--amber);background:var(--amber-soft)}
+
+  .metric-row{display:flex;gap:14px;flex-wrap:wrap}
+  .metric{flex:1;min-width:110px;background:var(--paper-2);border:1px solid var(--line);border-radius:var(--radius-sm);padding:13px 14px}
+  .metric .label{font-size:11.5px;color:var(--ink-3)}
+  .metric .val{font-size:23px;font-weight:680;letter-spacing:-.02em;margin-top:3px;font-variant-numeric:tabular-nums}
+  .metric .unit{font-size:12px;color:var(--ink-3);font-weight:500}
+  .metric.good .val{color:var(--green)} .metric.warn .val{color:var(--amber)} .metric.bad .val{color:var(--red)}
+
+  .controls{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
+  .btn{font-family:var(--sans);font-size:13.5px;font-weight:560;cursor:pointer;border-radius:10px;padding:10px 16px;
+    border:1px solid var(--line);background:var(--paper);color:var(--ink);transition:.18s}
+  .btn:hover{border-color:#D8D2C6;transform:translateY(-1px)}
+  .btn.primary{background:var(--clay);border-color:var(--clay);color:#fff}
+  .btn.primary:hover{background:var(--clay-deep);border-color:var(--clay-deep)}
+  .btn.ghost{background:transparent}
+  .src{font-size:11.5px;color:var(--ink-3);font-family:var(--mono)}
+  footer{margin-top:34px;color:var(--ink-3);font-size:12.5px;text-align:center}
+  footer a{color:var(--clay-deep);text-decoration:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="top">
+    <div class="brand">
+      <div class="logo">∞</div>
+      <div>
+        <h1>infra&#8209;act</h1>
+        <p>RoCE fabric &amp; network dashboard</p>
+      </div>
+    </div>
+    <div class="pillbar">
+      <a class="navlink" href="index.html">Console</a>
+      <a class="navlink active" href="fabric.html">Fabric</a>
+      <a class="navlink" href="architecture.html">Architecture</a>
+      <a class="navlink" href="about.html">About</a>
+      <span class="pill"><span class="dot live" id="src-dot"></span><span id="src-label">simulated</span></span>
+    </div>
+  </header>
+
+  <section class="hero">
+    <div class="accentline"></div>
+    <h2>BGP&#8209;EVPN leaf&#8209;spine fabric — live view.</h2>
+    <p>The RoCEv2 underlay: GPU leaves dual&#8209;homed to two spines over ECMP, with BGP/BFD session
+       health, per&#8209;path loss/RTT, and PFC/ECN congestion signals. Auto&#8209;connects to the live
+       <span class="src">fabric&#8209;sim</span> at <span class="src">localhost:8088</span> when the Docker demo is up; otherwise runs a built&#8209;in simulation.</p>
+  </section>
+
+  <!-- Fabric-wide telemetry -->
+  <div class="section-title">Fabric telemetry</div>
+  <div class="grid-3">
+    <div class="card">
+      <h3>Aggregate bandwidth</h3>
+      <p class="sub">Min healthy busbw across leaves</p>
+      <div class="metric good" id="bw-metric"><div class="label">busbw</div>
+        <div class="val"><span id="m-bw">95</span> <span class="unit">Gb/s</span></div></div>
+    </div>
+    <div class="card">
+      <h3>PFC pause rate</h3>
+      <p class="sub">RoCE class — should stay near zero</p>
+      <div class="metric good" id="pfc-metric"><div class="label">max pause / sec</div>
+        <div class="val"><span id="m-pfc">5</span> <span class="unit">pps</span></div></div>
+    </div>
+    <div class="card">
+      <h3>BGP sessions</h3>
+      <p class="sub">Established / total uplink sessions</p>
+      <div class="metric good" id="bgp-metric"><div class="label">established</div>
+        <div class="val"><span id="m-bgp">6</span><span class="unit"> / <span id="m-bgp-tot">6</span></span></div></div>
+    </div>
+  </div>
+
+  <!-- Topology -->
+  <div class="section-title">Leaf&#8209;spine topology</div>
+  <div class="card">
+    <h3>Fabric map <span class="tag" id="topo-tag">live</span></h3>
+    <p class="sub">Each GPU leaf is dual&#8209;homed to spine&#8209;1 and spine&#8209;2 (eBGP + ECMP + BFD). Red links = degraded/down path.</p>
+    <div class="topo" id="topo">
+      <svg id="links" preserveAspectRatio="none"></svg>
+    </div>
+    <div class="controls">
+      <button class="btn primary" onclick="inject('pfc_storm')">⚡ PFC storm</button>
+      <button class="btn" onclick="inject('path_degrade')">📉 Degrade ECMP path</button>
+      <button class="btn" onclick="inject('bgp_down')">🔌 BGP session down</button>
+      <button class="btn ghost" onclick="heal()">✓ Heal all</button>
+    </div>
+  </div>
+
+  <!-- Detail tables -->
+  <div class="section-title">Per&#8209;node fabric detail</div>
+  <div class="grid-3" id="detail"></div>
+
+  <footer>
+    infra&#8209;act · fabric dashboard — auto&#8209;connects to <a href="../demo/docker/agents/fabric_sim.py">fabric&#8209;sim</a> (<span class="src">:8088</span>).
+    Start the live stack with <span class="src">make demo&#8209;live</span>.
+  </footer>
+</div>
+
+<script>
+/* =====================================================================
+   Data source: try live fabric-sim (:8088/state); fall back to local sim.
+   The live JSON shape matches demo/docker/agents/fabric_sim.py.
+===================================================================== */
+const FABRIC_URL = "http://localhost:8088";
+const THRESH_PFC = 1000, MIN_BW = 50;
+let live = false;
+
+function freshNode(name){
+  return {
+    name, pfc_pps:5, bw_gbps:95,
+    uplinks:[
+      {iface:"ens1f0",peer:"spine-1",bgp:"Established",bfd:"up"},
+      {iface:"ens1f1",peer:"spine-2",bgp:"Established",bfd:"up"},
+    ],
+    paths:[
+      {via:"10.0.0.1",spine:"spine-1",loss:0.0,rtt:1.8},
+      {via:"10.0.0.2",spine:"spine-2",loss:0.0,rtt:1.9},
+    ],
+    conditions:{}, faulted:false
+  };
+}
+let STATE = {cluster:"infra-act", nodes:{
+  "gpu-node-01":freshNode("gpu-node-01"),
+  "gpu-node-02":freshNode("gpu-node-02"),
+  "gpu-node-03":freshNode("gpu-node-03"),
+}};
+
+/* ---- local fault model (mirrors fabric_sim.inject/heal) ---- */
+function localInject(kind, node="gpu-node-03"){
+  const n = STATE.nodes[node]; if(!n) return;
+  n.faulted = true;
+  if(kind==="pfc_storm"){ n.pfc_pps=8000; n.bw_gbps=12; }
+  else if(kind==="path_degrade"){ n.paths[1].loss=37.0; n.paths[1].rtt=14.6; }
+  else if(kind==="bgp_down"){ n.uplinks[1].bgp="Active"; n.uplinks[1].bfd="down"; n.paths[1].loss=100.0; }
+}
+function localHeal(){
+  for(const k in STATE.nodes){ if(STATE.nodes[k].faulted){
+    const c=STATE.nodes[k].conditions; STATE.nodes[k]=freshNode(k); STATE.nodes[k].conditions=c; } }
+}
+
+/* ---- live API helpers (used when fabric-sim reachable) ---- */
+async function pull(){
+  try{
+    const r = await fetch(FABRIC_URL+"/state",{cache:"no-store"});
+    if(!r.ok) throw 0;
+    const data = await r.json();
+    if(data && data.nodes){ STATE = data; setSource(true); return; }
+    throw 0;
+  }catch(e){ setSource(false); }
+}
+async function inject(kind){
+  const node = "gpu-node-03"; // demo target
+  if(live){
+    try{ await fetch(FABRIC_URL+"/inject",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({type:kind,node})}); await pull(); render(); return; }catch(e){}
+  }
+  localInject(kind, node); render();
+}
+async function heal(){
+  if(live){
+    try{ await fetch(FABRIC_URL+"/heal",{method:"POST"}); await pull(); render(); return; }catch(e){}
+  }
+  localHeal(); render();
+}
+function setSource(isLive){
+  live = isLive;
+  document.getElementById("src-dot").className = "dot live "+(isLive?"":"amber");
+  document.getElementById("src-label").textContent = isLive ? "live · fabric-sim :8088" : "simulated (offline)";
+  document.getElementById("topo-tag").textContent = isLive ? "live" : "sim";
+}
+
+/* =====================================================================
+   Derived health
+===================================================================== */
+function nodeHealthy(n){
+  const pfcOk = n.pfc_pps <= THRESH_PFC;
+  const bwOk  = n.bw_gbps >= MIN_BW;
+  const bgpOk = n.uplinks.every(u=>u.bgp==="Established");
+  const pathOk= n.paths.filter(p=>p.loss<50).length >= 1 && n.paths.every(p=>p.loss<50);
+  return {healthy: pfcOk&&bwOk&&bgpOk&&pathOk, pfcOk, bwOk, bgpOk, pathOk};
+}
+
+/* =====================================================================
+   Rendering
+===================================================================== */
+const $ = s=>document.querySelector(s);
+const names = ()=>Object.keys(STATE.nodes);
+
+function render(){
+  renderMetrics();
+  renderTopology();
+  renderDetail();
+}
+
+function renderMetrics(){
+  const ns = names().map(k=>STATE.nodes[k]);
+  const bw = Math.min(...ns.map(n=>n.bw_gbps));
+  const pfc= Math.max(...ns.map(n=>n.pfc_pps));
+  let est=0, tot=0;
+  ns.forEach(n=>n.uplinks.forEach(u=>{tot++; if(u.bgp==="Established") est++;}));
+  $("#m-bw").textContent = bw|0;
+  $("#m-pfc").textContent = pfc;
+  $("#m-bgp").textContent = est; $("#m-bgp-tot").textContent = tot;
+  $("#bw-metric").className = "metric "+(bw<MIN_BW?"bad":bw<80?"warn":"good");
+  $("#pfc-metric").className= "metric "+(pfc>THRESH_PFC?"bad":pfc>200?"warn":"good");
+  $("#bgp-metric").className= "metric "+(est<tot?"bad":"good");
+}
+
+function renderTopology(){
+  const topo = $("#topo");
+  // clear node boxes (keep the <svg>)
+  [...topo.querySelectorAll(".nodebox")].forEach(e=>e.remove());
+  const svg = $("#links"); svg.innerHTML="";
+  const W = topo.clientWidth, H = topo.clientHeight;
+
+  const spines = [
+    {id:"spine-1", x:W*0.30, y:H*0.16},
+    {id:"spine-2", x:W*0.70, y:H*0.16},
+  ];
+  const ns = names();
+  const leaves = ns.map((k,i)=>({
+    id:k, node:STATE.nodes[k],
+    x: W*(0.5/ns.length + i/ns.length)*1 + W*0.0,
+    y: H*0.82
+  }));
+  // even spacing for leaves
+  leaves.forEach((l,i)=>{ l.x = W*((i+1)/(ns.length+1)); });
+
+  // draw links leaf -> each spine
+  leaves.forEach(l=>{
+    const sp = spines;
+    l.node.uplinks.forEach((u,idx)=>{
+      const target = sp.find(s=>s.id===u.peer) || sp[idx] || sp[0];
+      const path = (l.node.paths[idx]||{});
+      const down = (u.bgp!=="Established") || (path.loss>=100);
+      const deg  = !down && (path.loss>0);
+      const col = down ? "#C0492F" : deg ? "#C9971F" : "#9CB7A6";
+      const wdt = down ? 1.4 : 2.4;
+      const dash = down ? "5 5" : deg ? "7 4" : "0";
+      const line = document.createElementNS("http://www.w3.org/2000/svg","line");
+      line.setAttribute("x1",l.x); line.setAttribute("y1",l.y-26);
+      line.setAttribute("x2",target.x); line.setAttribute("y2",target.y+24);
+      line.setAttribute("stroke",col); line.setAttribute("stroke-width",wdt);
+      line.setAttribute("stroke-dasharray",dash); line.setAttribute("stroke-linecap","round");
+      svg.appendChild(line);
+    });
+  });
+
+  // spine boxes
+  spines.forEach(s=>{
+    const b=document.createElement("div");
+    b.className="nodebox spine"; b.style.left=s.x+"px"; b.style.top=s.y+"px";
+    b.innerHTML=`<div class="nm">${s.id}</div><div class="mt">AS 65100 · ECMP</div>`;
+    topo.appendChild(b);
+  });
+  // leaf boxes
+  leaves.forEach(l=>{
+    const h=nodeHealthy(l.node);
+    const b=document.createElement("div");
+    b.className="nodebox leaf"+(h.healthy?"":" bad");
+    b.style.left=l.x+"px"; b.style.top=l.y+"px";
+    b.innerHTML=`<div class="nm">${l.id}</div>
+      <div class="mt">PFC ${l.node.pfc_pps}pps · ${l.node.bw_gbps|0}G</div>
+      <span class="stbadge ${h.healthy?"ok":"bad"}">${h.healthy?"healthy":"degraded"}</span>`;
+    topo.appendChild(b);
+  });
+}
+
+function renderDetail(){
+  const box=$("#detail"); box.innerHTML="";
+  names().forEach(k=>{
+    const n=STATE.nodes[k]; const h=nodeHealthy(n);
+    const card=document.createElement("div"); card.className="card";
+    const upRows=n.uplinks.map(u=>{
+      const cls = u.bgp==="Established"?"up":(u.bgp==="Active"?"down":"deg");
+      return `<tr><td>${u.iface}</td><td>${u.peer}</td>
+        <td><span class="st ${cls}">${u.bgp}</span></td>
+        <td><span class="st ${u.bfd==="up"?"up":"down"}">${u.bfd}</span></td></tr>`;
+    }).join("");
+    const pathRows=n.paths.map(p=>{
+      const cls = p.loss>=50?"down":(p.loss>0?"deg":"up");
+      return `<tr><td>${p.via}</td><td>${p.spine}</td>
+        <td><span class="st ${cls}">${p.loss.toFixed(1)}%</span></td>
+        <td>${p.rtt.toFixed(1)} ms</td></tr>`;
+    }).join("");
+    card.innerHTML=`
+      <h3>${k} <span class="tag">${h.healthy?"ok":"degraded"}</span></h3>
+      <p class="sub">PFC ${n.pfc_pps} pps · busbw ${n.bw_gbps|0} Gb/s</p>
+      <table class="tbl">
+        <thead><tr><th>iface</th><th>peer</th><th>bgp</th><th>bfd</th></tr></thead>
+        <tbody>${upRows}</tbody>
+      </table>
+      <div style="height:12px"></div>
+      <table class="tbl">
+        <thead><tr><th>ECMP via</th><th>spine</th><th>loss</th><th>rtt</th></tr></thead>
+        <tbody>${pathRows}</tbody>
+      </table>`;
+    box.appendChild(card);
+  });
+}
+
+/* =====================================================================
+   Loop: poll live source if available, otherwise just re-render sim.
+===================================================================== */
+async function loop(){ if(live || (await tryConnect())) await pull(); render(); }
+async function tryConnect(){
+  try{ const r=await fetch(FABRIC_URL+"/healthz",{cache:"no-store"}); if(r.ok){setSource(true);return true;} }catch(e){}
+  setSource(false); return false;
+}
+
+setSource(false);
+tryConnect().then(loop);
+render();
+setInterval(loop, 2000);
+window.addEventListener("resize", render);
+</script>
+</body>
+</html>

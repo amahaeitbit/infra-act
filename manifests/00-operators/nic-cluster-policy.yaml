@@ -1,0 +1,51 @@
+# NVIDIA Network Operator — NicClusterPolicy.
+# Deploys MOFED (OFED driver), the RDMA shared device plugin, and nv-peer-mem
+# for GPUDirect RDMA. Apply AFTER `helm install network-operator`.
+apiVersion: mellanox.com/v1alpha1
+kind: NicClusterPolicy
+metadata:
+  name: nic-cluster-policy
+spec:
+  # MOFED driver container (skip if host already has OFED installed).
+  ofedDriver:
+    image: doca-driver
+    repository: nvcr.io/nvidia/mellanox
+    version: 24.07-0.6.1.0-0
+    startupProbe:
+      initialDelaySeconds: 10
+      periodSeconds: 20
+    livenessProbe:
+      initialDelaySeconds: 30
+      periodSeconds: 30
+    readinessProbe:
+      initialDelaySeconds: 10
+      periodSeconds: 30
+
+  # RDMA shared device plugin — advertises rdma/rdma_shared_devices_a.
+  rdmaSharedDevicePlugin:
+    image: k8s-rdma-shared-dev-plugin
+    repository: nvcr.io/nvidia/cloud-native
+    version: v1.5.1
+    config: |
+      {
+        "configList": [
+          {
+            "resourceName": "rdma_shared_devices_a",
+            "rdmaHcaMax": 63,
+            "selectors": {
+              "vendors": ["15b3"],
+              "deviceIDs": ["101b", "1021"],
+              "ifNames": ["ens1f0", "ens1f1"]
+            }
+          }
+        ]
+      }
+
+  # GPUDirect RDMA (zero-copy GPU<->NIC).
+  nvPeerDriver:
+    image: nv-peer-mem-driver
+    repository: nvcr.io/nvidia/mellanox
+    version: 1.3-0
+
+  # Secondary network components (Multus + whereabouts) can also be managed here
+  # but in infra-act we install them via manifests/01-network for clarity.

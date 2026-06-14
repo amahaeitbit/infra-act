@@ -1,0 +1,58 @@
+# NCCL all-reduce smoke test across 2 GPU nodes over RoCEv2.
+# Requests GPUs + the RDMA resource and attaches the RoCE VF via Multus.
+# Tune NCCL_IB_HCA / NCCL_IB_GID_INDEX / NCCL_IB_TC for your fabric.
+apiVersion: v1
+kind: Service
+metadata:
+  name: nccl-test
+  namespace: infra-act
+spec:
+  clusterIP: None
+  selector:
+    app: nccl-test
+  ports:
+    - { name: nccl, port: 2379 }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: nccl-test
+  namespace: infra-act
+spec:
+  serviceName: nccl-test
+  replicas: 2
+  selector:
+    matchLabels:
+      app: nccl-test
+  template:
+    metadata:
+      labels:
+        app: nccl-test
+      annotations:
+        k8s.v1.cni.cncf.io/networks: roce-sriov-net
+    spec:
+      containers:
+        - name: nccl
+          image: nvcr.io/nvidia/pytorch:24.07-py3
+          securityContext:
+            capabilities:
+              add: ["IPC_LOCK"]
+          command: ["sleep", "infinity"]
+          env:
+            - { name: NCCL_DEBUG,        value: "INFO" }
+            - { name: NCCL_IB_HCA,       value: "mlx5" }
+            - { name: NCCL_IB_GID_INDEX, value: "3" }      # RoCEv2 GID
+            - { name: NCCL_IB_TC,        value: "104" }    # DSCP 26 << 2
+            - { name: NCCL_SOCKET_IFNAME, value: "net1" }  # Multus iface
+          resources:
+            limits:
+              nvidia.com/gpu: 8
+              rdma/rdma_shared_devices_a: 1
+            requests:
+              nvidia.com/gpu: 8
+              rdma/rdma_shared_devices_a: 1
+---
+# Run after pods are Ready:
+#   kubectl -n infra-act exec -it nccl-test-0 -- bash -lc \
+#     'all_reduce_perf -b 8 -e 8G -f 2 -g 8'
+# Expect near line-rate busbw and low PFC pause counts (ECN/DCQCN doing the work).

@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>infra-act · GPU RoCE Fabric Console</title>
+<style>
+  /* ----------------------------------------------------------------------
+     Anthropic-inspired design system
+     - warm "ivory" canvas, clay/coral accent, soft ink text
+     - Styrene-ish system stack, generous spacing, subtle borders
+  ---------------------------------------------------------------------- */
+  :root{
+    --ivory:#F7F4EE;       /* page background */
+    --paper:#FFFFFF;       /* cards */
+    --paper-2:#FBF9F4;     /* inset panels */
+    --ink:#1A1915;         /* primary text */
+    --ink-2:#55514A;       /* secondary text */
+    --ink-3:#8A857C;       /* muted */
+    --line:#E7E2D8;        /* hairline borders */
+    --clay:#E8623B;        /* vibrant coral/clay accent */
+    --clay-deep:#CF4118;
+    --clay-soft:#FCE0D6;
+
+    --green:#5B8C6E;
+    --green-soft:#E4EEE6;
+    --amber:#C9971F;
+    --amber-soft:#F6ECCF;
+    --red:#C0492F;
+    --red-soft:#F4DED7;
+    --radius:16px;
+    --radius-sm:10px;
+    --shadow:0 1px 2px rgba(26,25,21,.04), 0 8px 28px rgba(26,25,21,.06);
+    --mono:"SF Mono",ui-monospace,"JetBrains Mono",Menlo,Consolas,monospace;
+    --sans:"Styrene B",-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,system-ui,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--ivory);
+    color:var(--ink);
+    font-family:var(--sans);
+    -webkit-font-smoothing:antialiased;
+    line-height:1.5;
+  }
+  ::selection{background:var(--clay-soft)}
+
+  /* layout */
+  .wrap{max-width:1180px;margin:0 auto;padding:32px 28px 80px}
+
+  /* header */
+  header.top{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+  .brand{display:flex;align-items:center;gap:14px}
+  .logo{
+    width:40px;height:40px;border-radius:11px;flex:none;
+    background:radial-gradient(120% 120% at 30% 20%,#E68E6E,var(--clay) 55%,var(--clay-deep));
+    display:grid;place-items:center;color:#fff;font-weight:700;font-size:18px;
+    box-shadow:var(--shadow);
+  }
+  .brand h1{font-size:21px;letter-spacing:-.02em;margin:0;font-weight:650}
+  .brand p{margin:0;color:var(--ink-3);font-size:13px}
+  .pillbar{display:flex;gap:8px;align-items:center}
+  .pill{
+    font-size:12.5px;color:var(--ink-2);background:var(--paper);
+    border:1px solid var(--line);padding:7px 13px;border-radius:999px;
+    display:flex;align-items:center;gap:7px;
+  }
+  .navlink{font-size:13.5px;color:var(--ink-2);text-decoration:none;padding:8px 14px;
+    border-radius:999px;border:1px solid transparent}
+  .navlink:hover{background:var(--paper);border-color:var(--line)}
+
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--green)}
+  .dot.amber{background:var(--amber)} .dot.red{background:var(--red)}
+  .dot.live{box-shadow:0 0 0 0 rgba(91,140,110,.5);animation:pulse 1.8s infinite}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(91,140,110,.45)}70%{box-shadow:0 0 0 7px rgba(91,140,110,0)}100%{box-shadow:0 0 0 0 rgba(91,140,110,0)}}
+
+  /* hero */
+  .hero{
+    margin:26px 0 28px;padding:30px 32px;border-radius:var(--radius);
+    background:linear-gradient(180deg,#FFFDF9,#FBF7F0);
+    border:1px solid var(--line);box-shadow:var(--shadow);position:relative;overflow:hidden;
+  }
+  .hero h2{margin:0 0 8px;font-size:30px;letter-spacing:-.025em;font-weight:680;max-width:680px}
+  .hero p{margin:0;color:var(--ink-2);font-size:15.5px;max-width:640px}
+  .hero .accentline{position:absolute;right:-40px;top:-40px;width:220px;height:220px;border-radius:50%;
+    background:radial-gradient(closest-side,var(--clay-soft),transparent);opacity:.8}
+  .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
+  .chip{font-size:12.5px;font-weight:550;color:var(--clay-deep);background:var(--clay-soft);
+    border-radius:999px;padding:6px 12px;border:1px solid #EAD4C7}
+
+  /* grid */
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+  .grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+  @media(max-width:920px){.grid,.grid-3{grid-template-columns:1fr}}
+
+  .card{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);
+    box-shadow:var(--shadow);padding:22px 22px}
+  .card h3{margin:0 0 3px;font-size:15.5px;font-weight:640;letter-spacing:-.01em;display:flex;align-items:center;gap:9px}
+  .card .sub{color:var(--ink-3);font-size:12.5px;margin:0 0 16px}
+  .tag{font-size:10.5px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--clay-deep);
+    background:var(--clay-soft);padding:3px 8px;border-radius:6px}
+
+  /* metric */
+  .metric-row{display:flex;gap:14px;flex-wrap:wrap}
+  .metric{flex:1;min-width:120px;background:var(--paper-2);border:1px solid var(--line);
+    border-radius:var(--radius-sm);padding:14px 15px}
+  .metric .label{font-size:11.5px;color:var(--ink-3);letter-spacing:.02em}
+  .metric .val{font-size:24px;font-weight:680;letter-spacing:-.02em;margin-top:3px;font-variant-numeric:tabular-nums}
+  .metric .unit{font-size:13px;color:var(--ink-3);font-weight:500}
+  .metric.good .val{color:var(--green)} .metric.warn .val{color:var(--amber)} .metric.bad .val{color:var(--red)}
+
+  /* node list */
+  .node{display:flex;align-items:center;gap:14px;padding:13px 14px;border:1px solid var(--line);
+    border-radius:var(--radius-sm);background:var(--paper-2);margin-bottom:10px;transition:.25s}
+  .node:last-child{margin-bottom:0}
+  .node.failed{border-color:#EBC9BF;background:linear-gradient(0deg,#FDF3EF,#FFFCFB)}
+  .node.cordoned{opacity:.92}
+  .node .nstate{width:10px;height:10px;border-radius:50%;flex:none;background:var(--green)}
+  .node.failed .nstate{background:var(--red)}
+  .node .nname{font-weight:600;font-size:14px}
+  .node .nmeta{font-size:11.5px;color:var(--ink-3);font-family:var(--mono);margin-top:2px}
+  .node .nspacer{flex:1}
+  .badge{font-size:11px;font-weight:600;padding:4px 9px;border-radius:999px;border:1px solid var(--line)}
+  .badge.ok{color:var(--green);background:var(--green-soft);border-color:#CFE3D5}
+  .badge.fail{color:var(--red);background:var(--red-soft);border-color:#EBC9BF}
+  .badge.cordon{color:var(--amber);background:var(--amber-soft);border-color:#EBDDB4}
+
+  /* buttons */
+  .btn{font-family:var(--sans);font-size:13.5px;font-weight:560;cursor:pointer;border-radius:10px;
+    padding:10px 16px;border:1px solid var(--line);background:var(--paper);color:var(--ink);transition:.18s}
+  .btn:hover{border-color:#D8D2C6;transform:translateY(-1px)}
+  .btn.primary{background:var(--clay);border-color:var(--clay);color:#fff}
+  .btn.primary:hover{background:var(--clay-deep);border-color:var(--clay-deep)}
+  .btn.ghost{background:transparent}
+  .controls{display:flex;gap:10px;flex-wrap:wrap;margin-top:4px}
+
+  /* pipeline / stages */
+  .stages{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+  .stage{flex:1;min-width:96px;text-align:center;border:1px solid var(--line);border-radius:10px;
+    padding:11px 8px;background:var(--paper-2);font-size:12px;color:var(--ink-2);position:relative;transition:.25s}
+  .stage .n{font-size:10.5px;color:var(--ink-3);letter-spacing:.05em}
+  .stage .t{font-weight:600;margin-top:3px;color:var(--ink);font-size:12px}
+  .stage.active{border-color:var(--clay);background:var(--clay-soft);color:var(--clay-deep)}
+  .stage.active .t{color:var(--clay-deep)}
+  .stage.done{border-color:#CFE3D5;background:var(--green-soft)}
+  .stage.done .t{color:var(--green)}
+
+  /* console */
+  .console{background:#1C1A16;border-radius:var(--radius);padding:16px 18px;font-family:var(--mono);
+    font-size:12.5px;color:#E9E3D6;height:260px;overflow:auto;border:1px solid #2A2722;line-height:1.7}
+  .console .l{white-space:pre-wrap}
+  .c-dim{color:#8E887B} .c-clay{color:#E8967A} .c-green{color:#8FBF9F}
+  .c-amber{color:#E3C06B} .c-red{color:#E68A6F} .c-blue{color:#86A6C4}
+
+  /* tuning table */
+  .kv{display:grid;grid-template-columns:1fr auto;gap:7px 10px;font-size:13px}
+  .kv .k{color:var(--ink-2)} .kv .v{font-family:var(--mono);font-weight:600;color:var(--ink)}
+  .kv .v small{color:var(--ink-3);font-weight:400}
+  .divider{height:1px;background:var(--line);margin:16px 0}
+
+  /* sparkline */
+  .spark{height:54px;width:100%;display:block;margin-top:8px}
+
+  footer{margin-top:34px;color:var(--ink-3);font-size:12.5px;text-align:center}
+  footer a{color:var(--clay-deep);text-decoration:none}
+  .section-title{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3);
+    font-weight:650;margin:34px 4px 14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- Header -->
+  <header class="top">
+    <div class="brand">
+      <div class="logo">∞</div>
+      <div>
+        <h1>infra&#8209;act</h1>
+        <p>GPU RoCEv2 fabric · self&#8209;healing console</p>
+      </div>
+    </div>
+    <div class="pillbar">
+      <a class="navlink" href="index.html">Console</a>
+      <a class="navlink" href="fabric.html">Fabric</a>
+      <a class="navlink" href="architecture.html">Architecture</a>
+      <a class="navlink" href="about.html">About</a>
+      <span class="pill"><span class="dot live" id="health-dot"></span><span id="cluster-state">cluster healthy</span></span>
+    </div>
+  </header>
+
+
+  <!-- Hero -->
+  <section class="hero">
+    <div class="accentline"></div>
+    <h2>Lossless GPU networking that heals itself.</h2>
+    <p>A live control surface for RDMA over Converged Ethernet — tuned end&#8209;to&#8209;end with
+       PFC, ECN and DCQCN, and kept healthy by a continuous detect&#8209;to&#8209;remediate loop.</p>
+    <div class="chips">
+      <span class="chip">PFC · 802.1Qbb</span>
+      <span class="chip">ECN marking</span>
+      <span class="chip">DCQCN rate control</span>
+      <span class="chip">SR&#8209;IOV + Multus</span>
+      <span class="chip">GPUDirect RDMA</span>
+    </div>
+  </section>
+
+  <!-- Live metrics -->
+  <div class="section-title">Fabric telemetry</div>
+  <div class="grid-3">
+    <div class="card">
+      <h3>Throughput</h3>
+      <p class="sub">Aggregate RDMA bandwidth</p>
+      <div class="metric good"><div class="label">busbw</div>
+        <div class="val"><span id="m-bw">95</span> <span class="unit">Gb/s</span></div></div>
+      <canvas class="spark" id="spark-bw"></canvas>
+    </div>
+    <div class="card">
+      <h3>Congestion signals</h3>
+      <p class="sub">ECN marks &amp; CNPs (healthy = rising)</p>
+      <div class="metric-row">
+        <div class="metric"><div class="label">ECN marked</div><div class="val"><span id="m-ecn">0</span></div></div>
+        <div class="metric"><div class="label">CNP handled</div><div class="val"><span id="m-cnp">0</span></div></div>
+      </div>
+      <canvas class="spark" id="spark-ecn"></canvas>
+    </div>
+    <div class="card">
+      <h3>PFC pause rate</h3>
+      <p class="sub">Should stay near zero (last resort)</p>
+      <div class="metric good" id="pfc-metric"><div class="label">pause / sec</div>
+        <div class="val"><span id="m-pfc">5</span> <span class="unit">pps</span></div></div>
+      <canvas class="spark" id="spark-pfc"></canvas>
+    </div>
+  </div>
+
+  <!-- Nodes + Self-healing -->
+  <div class="section-title">Nodes &amp; self&#8209;healing</div>
+  <div class="grid">
+    <div class="card">
+      <h3>RoCE / GPU nodes <span class="tag">live</span></h3>
+      <p class="sub">Conditions written by the health probe DaemonSet</p>
+      <div id="nodes"></div>
+      <div class="divider"></div>
+      <div class="controls">
+        <button class="btn primary" onclick="injectFault()">⚡ Inject PFC storm</button>
+        <button class="btn" onclick="healFault()">✓ Clear fault</button>
+        <button class="btn ghost" onclick="resetAll()">Reset</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Remediation controller</h3>
+      <p class="sub">Escalating, least&#8209;invasive&#8209;first policy with cooldown</p>
+      <div class="stages" id="stages">
+        <div class="stage" data-s="1"><div class="n">STAGE 1</div><div class="t">Restart + retune</div></div>
+        <div class="stage" data-s="2"><div class="n">STAGE 2</div><div class="t">Reset NIC</div></div>
+        <div class="stage" data-s="3"><div class="n">STAGE 3</div><div class="t">Cordon</div></div>
+        <div class="stage" data-s="4"><div class="n">STAGE 4</div><div class="t">Drain</div></div>
+        <div class="stage" data-s="5"><div class="n">STAGE 5</div><div class="t">Fence</div></div>
+      </div>
+      <div class="divider"></div>
+      <div class="console" id="console"></div>
+    </div>
+  </div>
+
+  <!-- RoCE tuning -->
+  <div class="section-title">RoCEv2 lossless tuning · PFC / ECN / DCQCN</div>
+  <div class="grid-3">
+    <div class="card">
+      <h3>PFC <span class="tag">802.1Qbb</span></h3>
+      <p class="sub">Per&#8209;priority pause on the RoCE class</p>
+      <div class="kv">
+        <div class="k">Priority mask</div><div class="v">0,0,0,1,0,0,0,0</div>
+        <div class="k">Trust mode</div><div class="v">dscp</div>
+        <div class="k">DSCP → prio</div><div class="v">26 → 3</div>
+        <div class="k">ETS share (TC3)</div><div class="v">50<small>%</small></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>ECN <span class="tag">CNP</span></h3>
+      <p class="sub">Mark instead of drop; signal the sender</p>
+      <div class="kv">
+        <div class="k">roce_np / roce_rp</div><div class="v">enabled</div>
+        <div class="k">CNP DSCP</div><div class="v">48</div>
+        <div class="k">CNP 802.1p</div><div class="v">6</div>
+        <div class="k">min CNP interval</div><div class="v">4 <small>µs</small></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>DCQCN <span class="tag">rate control</span></h3>
+      <p class="sub">ConnectX reaction + notification point</p>
+      <div class="kv">
+        <div class="k">rpg_ai_rate</div><div class="v">5</div>
+        <div class="k">rpg_hai_rate</div><div class="v">50</div>
+        <div class="k">rpg_time_reset</div><div class="v">300</div>
+        <div class="k">RoCEv2 ToS</div><div class="v">104 <small>(DSCP26«2)</small></div>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    infra&#8209;act · dynamic, flexible, self&#8209;healing GPU fabric — interactive console.
+    Mirrors the real <a href="../demo/simulate.py">demo/simulate.py</a> logic.
+  </footer>
+</div>
+
+<script>
+/* ===================================================================
+   State model — mirrors demo/simulate.py (probe + remediator)
+=================================================================== */
+const THRESH_PFC = 1000, MIN_BW = 50;
+const STAGE_NAMES = {
+  1:"restart device-plugin + reapply RoCE tuning",
+  2:"reset NIC (mlxfwreset)",
+  3:"cordon node", 4:"drain node (respect PDB)", 5:"fence node (NHC reboot)"
+};
+
+let nodes = [];
+function freshNodes(){
+  return [
+    mkNode("gpu-node-01"),
+    mkNode("gpu-node-02"),
+    mkNode("gpu-node-03"),
+  ];
+}
+function mkNode(name){
+  return {name, link:true, ib:true, gpu:true, pfc:5, bw:95, ecn:0, cnp:0,
+          unsched:false, stage:0, lastAction:0, faulted:false};
+}
+
+/* probe = same condition logic as health-probe.sh */
+function probe(n){
+  let roce = ["True","OK"];
+  if(!n.link) roce=["False","LinkDown"];
+  else if(n.pfc>THRESH_PFC) roce=["False",`PFCStorm(${n.pfc}pps)`];
+  else if(n.bw<MIN_BW) roce=["False",`LowBandwidth(${n.bw|0}G)`];
+  const conds={RoCEHealthy:roce,
+    RDMADeviceHealthy:n.ib?["True","PortACTIVE"]:["False","PortNotActive"],
+    GPUHealthy:n.gpu?["True","DCGM-PASS"]:["False","DCGMUnhealthy"]};
+  const failed = Object.values(conds).some(c=>c[0]==="False");
+  return {conds, state: failed?"failed":"healthy",
+          reason: failed?Object.values(conds).find(c=>c[0]==="False")[1]:null};
+}
+
+/* remediator = escalation with cooldown */
+const COOLDOWN = 2200; // ms (fast for the UI)
+function reconcile(n, reason, now){
+  if(reason===null){
+    if(n.stage!==0){ log(`${n.name}: healthy again → uncordon + reset to stage 0`,"green");
+      n.unsched=false; n.stage=0; }
+    return;
+  }
+  if(now - n.lastAction < COOLDOWN) return;
+  let nxt = n.stage+1;
+  if(nxt>4){ /* keep fence manual in UI */ if(n.stage===4) log(`${n.name}: holding at drain (fence disabled)`,"amber"); return; }
+  log(`${n.name}: escalate to STAGE ${nxt} — ${STAGE_NAMES[nxt]} (reason=${reason})`,"clay");
+  if(nxt===3) n.unsched=true;
+  n.stage=nxt; n.lastAction=now;
+}
+
+/* ===================================================================
+   Rendering
+=================================================================== */
+const $ = s=>document.querySelector(s);
+function renderNodes(){
+  const box=$("#nodes"); box.innerHTML="";
+  let anyFail=false;
+  nodes.forEach(n=>{
+    const p=probe(n); if(p.state==="failed") anyFail=true;
+    const el=document.createElement("div");
+    el.className="node"+(p.state==="failed"?" failed":"")+(n.unsched?" cordoned":"");
+    el.innerHTML=`
+      <span class="nstate"></span>
+      <div>
+        <div class="nname">${n.name}</div>
+        <div class="nmeta">PFC ${n.pfc}pps · BW ${n.bw|0}G · ECN ${n.ecn} · CNP ${n.cnp}</div>
+      </div>
+      <div class="nspacer"></div>
+      ${n.unsched?'<span class="badge cordon">cordoned</span>':''}
+      <span class="badge ${p.state==="failed"?"fail":"ok"}">${p.state==="failed"?p.reason:"healthy"}</span>`;
+    box.appendChild(el);
+  });
+  // cluster pill
+  const dot=$("#health-dot"), label=$("#cluster-state");
+  if(anyFail){dot.className="dot red live";label.textContent="remediating fault";}
+  else{dot.className="dot live";label.textContent="cluster healthy";}
+  // stages reflect worst node
+  const worst=Math.max(...nodes.map(n=>n.stage));
+  document.querySelectorAll(".stage").forEach(s=>{
+    const v=+s.dataset.s; s.classList.remove("active","done");
+    if(v<worst) s.classList.add("done");
+    else if(v===worst&&worst>0) s.classList.add("active");
+  });
+}
+
+function renderMetrics(){
+  // aggregate
+  const bw=Math.min(...nodes.map(n=>n.bw));
+  const pfc=Math.max(...nodes.map(n=>n.pfc));
+  const ecn=nodes.reduce((a,n)=>a+n.ecn,0);
+  const cnp=nodes.reduce((a,n)=>a+n.cnp,0);
+  $("#m-bw").textContent=bw|0; $("#m-pfc").textContent=pfc;
+  $("#m-ecn").textContent=ecn.toLocaleString(); $("#m-cnp").textContent=cnp.toLocaleString();
+  const pm=$("#pfc-metric");
+  pm.className="metric "+(pfc>THRESH_PFC?"bad":pfc>200?"warn":"good");
+  const bwm=$("#m-bw").closest(".metric");
+  bwm.className="metric "+(bw<MIN_BW?"bad":bw<80?"warn":"good");
+  pushSpark("bw",bw); pushSpark("pfc",Math.min(pfc,1500)); pushSpark("ecn",ecn);
+}
+
+/* sparklines */
+const sparkData={bw:[],pfc:[],ecn:[]};
+function pushSpark(k,v){const a=sparkData[k];a.push(v);if(a.length>60)a.shift();drawSpark(k);}
+function drawSpark(k){
+  const c=document.getElementById("spark-"+k); if(!c)return;
+  const dpr=window.devicePixelRatio||1, w=c.clientWidth, h=c.clientHeight;
+  c.width=w*dpr; c.height=h*dpr; const x=c.getContext("2d"); x.scale(dpr,dpr);
+  x.clearRect(0,0,w,h);
+  const a=sparkData[k]; if(a.length<2)return;
+  const mn=Math.min(...a), mx=Math.max(...a), rng=(mx-mn)||1;
+  const col = k==="pfc" ? (a[a.length-1]>THRESH_PFC?"#C0492F":"#5B8C6E")
+            : k==="bw"  ? (a[a.length-1]<MIN_BW?"#C0492F":"#5B8C6E") : "#D97757";
+  x.beginPath();
+  a.forEach((v,i)=>{const px=i/(a.length-1)*w, py=h-6-((v-mn)/rng)*(h-12);
+    i?x.lineTo(px,py):x.moveTo(px,py);});
+  x.strokeStyle=col;x.lineWidth=2;x.lineJoin="round";x.stroke();
+  // soft fill
+  x.lineTo(w,h);x.lineTo(0,h);x.closePath();
+  const g=x.createLinearGradient(0,0,0,h);g.addColorStop(0,col+"22");g.addColorStop(1,col+"00");
+  x.fillStyle=g;x.fill();
+}
+
+/* console */
+const consoleEl=()=>$("#console");
+function log(msg,cls){
+  const t=new Date().toLocaleTimeString();
+  const span=document.createElement("div");span.className="l";
+  span.innerHTML=`<span class="c-dim">${t}</span>  <span class="c-${cls||"blue"}">${msg}</span>`;
+  consoleEl().appendChild(span); consoleEl().scrollTop=consoleEl().scrollHeight;
+  while(consoleEl().children.length>120) consoleEl().removeChild(consoleEl().firstChild);
+}
+
+/* ===================================================================
+   Controls
+=================================================================== */
+function injectFault(){
+  const n=nodes[2]; // gpu-node-03
+  n.pfc=8000; n.bw=12; n.faulted=true; n.lastAction=0;
+  log("⚡ Injected PFC storm on gpu-node-03 (pause 8000pps, BW collapse)","amber");
+}
+function healFault(){
+  nodes.forEach(n=>{ if(n.faulted){ n.pfc=5;n.bw=95;n.link=true;n.ib=true;n.gpu=true;n.faulted=false;
+    log(`✓ Fault cleared on ${n.name} (ECN/DCQCN restored line rate)`,"green"); }});
+}
+function resetAll(){
+  nodes=freshNodes(); for(const k in sparkData)sparkData[k]=[];
+  consoleEl().innerHTML=""; log("infra-act console ready — fabric nominal.","blue");
+}
+
+/* ===================================================================
+   Main tick loop
+=================================================================== */
+function tick(){
+  const now=performance.now();
+  nodes.forEach(n=>{
+    // healthy traffic accrues ECN/CNP (ECN/DCQCN doing their job)
+    if(n.link && n.pfc<100){ n.ecn+=Math.floor(50+Math.random()*150);
+      n.cnp+=Math.floor(40+Math.random()*140); }
+    const p=probe(n);
+    reconcile(n, p.reason, now);
+  });
+  renderNodes(); renderMetrics();
+}
+
+resetAll();
+renderNodes(); renderMetrics();
+setInterval(tick, 1000);
+window.addEventListener("resize",()=>{drawSpark("bw");drawSpark("pfc");drawSpark("ecn");});
+</script>
+</body>
+</html>

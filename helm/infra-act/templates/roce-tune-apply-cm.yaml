@@ -1,0 +1,99 @@
+{{- if .Values.roce.enabled }}
+# The actual tuning logic, mounted into the roce-tune DaemonSet. Idempotent:
+# safe to re-run any time (manual, on restart, or kicked by self-healing).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: roce-tune-apply
+  namespace: {{ include "infra-act.namespace" . }}
+  labels:
+    {{- include "infra-act.labels" . | nindent 4 }}
+data:
+  apply-roce-tuning.sh: |
+    #!/usr/bin/env bash
+    set -euo pipefail
+    source /opt/infra-act/tuning.env
+
+    log() { echo "[roce-tune $(date -u +%T)] $*"; }
+
+    # Autodetect mlx5 netdevs if ROCE_IFACES not provided.
+    detect_ifaces() {
+      if [[ -n "${ROCE_IFACES:-}" ]]; then
+        echo "${ROCE_IFACES//,/ }"; return
+      fi
+      for d in /sys/class/net/*; do
+        n=$(basename "$d")
+        if [[ -e "$d/device/driver" ]] && readlink "$d/device/driver" | grep -q mlx5; then
+          echo -n "$n "
+        fi
+      done
+    }
+
+    ibdev_for() { ls "/sys/class/net/$1/device/infiniband" 2>/dev/null | head -n1; }
+
+    apply_pfc() {
+      local i=$1
+      [[ "$PFC_ENABLED" == "true" ]] || { log "PFC disabled for $i"; return; }
+      log "PFC on $i: mask=$PFC_MASK trust=$PFC_TRUST"
+      mlnx_qos -i "$i" --trust "$PFC_TRUST" || true
+      mlnx_qos -i "$i" --pfc "$PFC_MASK" || true
+      mlnx_qos -i "$i" --dscp2prio set,"$ROCE_DSCP","$ROCE_PRIO" || true
+      if [[ "$ETS_ENABLED" == "true" ]]; then
+        mlnx_qos -i "$i" --tsa=ets,ets,ets,ets,ets,ets,ets,ets --tcbw="$ETS_TCBW" || true
+      fi
+    }
+
+    apply_ecn() {
+      local i=$1
+      [[ "$ECN_ENABLED" == "true" ]] || { log "ECN disabled for $i"; return; }
+      local base="/sys/class/net/$i/ecn"
+      [[ -d "$base" ]] || { log "no ecn sysfs for $i"; return; }
+      [[ "$ECN_NP_ENABLE" == "true" ]] && echo 1 > "$base/roce_np/enable/$ROCE_PRIO" || true
+      [[ "$ECN_RP_ENABLE" == "true" ]] && echo 1 > "$base/roce_rp/enable/$ROCE_PRIO" || true
+      echo "$CNP_DSCP" > "$base/roce_np/cnp_dscp" 2>/dev/null || true
+      echo "$CNP_PRIO" > "$base/roce_np/cnp_802p_prio" 2>/dev/null || true
+      log "ECN enabled for $i (np=$ECN_NP_ENABLE rp=$ECN_RP_ENABLE cnp_dscp=$CNP_DSCP)"
+    }
+
+    apply_dcqcn() {
+      local i=$1
+      [[ "$DCQCN_ENABLED" == "true" ]] || { log "DCQCN disabled for $i"; return; }
+      local rp="/sys/class/net/$i/ecn/roce_rp"
+      local np="/sys/class/net/$i/ecn/roce_np"
+      [[ -d "$rp" ]] || { log "no dcqcn sysfs for $i"; return; }
+      echo "$RPG_AI_RATE"   > "$rp/rpg_ai_rate"   2>/dev/null || true
+      echo "$RPG_HAI_RATE"  > "$rp/rpg_hai_rate"  2>/dev/null || true
+      echo "$RPG_TIME_RESET" > "$rp/rpg_time_reset" 2>/dev/null || true
+      echo "$RPG_BYTE_RESET" > "$rp/rpg_byte_reset" 2>/dev/null || true
+      echo "$RPG_THRESHOLD" > "$rp/rpg_threshold" 2>/dev/null || true
+      echo "$CLAMP_TGT_RATE" > "$rp/clamp_tgt_rate" 2>/dev/null || true
+      echo "$MIN_TIME_BETWEEN_CNPS" > "$np/min_time_between_cnps" 2>/dev/null || true
+      log "DCQCN tuned for $i (ai=$RPG_AI_RATE hai=$RPG_HAI_RATE reset=$RPG_TIME_RESET)"
+    }
+
+    apply_roce_mode() {
+      local i=$1 ibdev
+      ibdev=$(ibdev_for "$i") || true
+      [[ -n "${ibdev:-}" ]] || return
+      cma_roce_mode -d "$ibdev" -p 1 -m 2 >/dev/null 2>&1 || true   # force RoCEv2
+      cma_roce_tos  -d "$ibdev" -t "$ROCE_TOS" >/dev/null 2>&1 || true
+      ip link set dev "$i" mtu "$MTU" 2>/dev/null || true
+      log "RoCEv2 + ToS=$ROCE_TOS + MTU=$MTU set on $i ($ibdev)"
+    }
+
+    main() {
+      local ifaces; ifaces=$(detect_ifaces)
+      [[ -n "$ifaces" ]] || { log "no mlx5 ifaces found"; }
+      for i in $ifaces; do
+        log "=== tuning $i ==="
+        apply_pfc "$i"; apply_ecn "$i"; apply_dcqcn "$i"; apply_roce_mode "$i"
+      done
+      log "tuning pass complete"
+    }
+
+    # Apply once, then re-assert every 5 min (handles NIC resets/link flaps).
+    while true; do
+      main || log "tuning pass error (continuing)"
+      sleep 300
+    done
+{{- end }}

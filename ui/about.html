@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>infra-act · About</title>
+<style>
+  :root{
+    --ivory:#F7F4EE;--paper:#FFFFFF;--paper-2:#FBF9F4;--ink:#1A1915;--ink-2:#55514A;
+    --ink-3:#8A857C;--line:#E7E2D8;--clay:#E8623B;--clay-deep:#CF4118;--clay-soft:#FCE0D6;
+    --green:#5B8C6E;--green-soft:#E4EEE6;--amber:#C9971F;--red:#C0492F;
+
+    --radius:16px;--radius-sm:10px;--shadow:0 1px 2px rgba(26,25,21,.04),0 8px 28px rgba(26,25,21,.06);
+    --mono:"SF Mono",ui-monospace,"JetBrains Mono",Menlo,Consolas,monospace;
+    --sans:"Styrene B",-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,system-ui,sans-serif;
+  }
+  *{box-sizing:border-box}html,body{margin:0;padding:0}
+  body{background:var(--ivory);color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased;line-height:1.6}
+  ::selection{background:var(--clay-soft)}
+  .wrap{max-width:980px;margin:0 auto;padding:28px 28px 90px}
+  /* nav */
+  .nav{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+  .brand{display:flex;align-items:center;gap:13px}
+  .logo{width:38px;height:38px;border-radius:11px;background:radial-gradient(120% 120% at 30% 20%,#E68E6E,var(--clay) 55%,var(--clay-deep));display:grid;place-items:center;color:#fff;font-weight:700;font-size:17px;box-shadow:var(--shadow)}
+  .brand h1{font-size:19px;letter-spacing:-.02em;margin:0;font-weight:650}
+  .brand p{margin:0;color:var(--ink-3);font-size:12.5px}
+  .links{display:flex;gap:6px}
+  .links a{font-size:13.5px;color:var(--ink-2);text-decoration:none;padding:8px 14px;border-radius:999px;border:1px solid transparent}
+  .links a:hover{background:var(--paper);border-color:var(--line)}
+  .links a.active{background:var(--clay-soft);color:var(--clay-deep);border-color:#EAD4C7;font-weight:560}
+  /* hero */
+  .hero{margin:26px 0 30px;padding:38px 36px;border-radius:var(--radius);background:linear-gradient(180deg,#FFFDF9,#FBF7F0);border:1px solid var(--line);box-shadow:var(--shadow);position:relative;overflow:hidden}
+  .hero .blob{position:absolute;right:-60px;top:-60px;width:260px;height:260px;border-radius:50%;background:radial-gradient(closest-side,var(--clay-soft),transparent);opacity:.85}
+  .eyebrow{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--clay-deep);font-weight:650}
+  .hero h2{margin:10px 0 12px;font-size:34px;letter-spacing:-.03em;font-weight:700;max-width:680px}
+  .hero p{margin:0;color:var(--ink-2);font-size:16px;max-width:640px}
+  /* sections */
+  .section-title{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3);font-weight:650;margin:36px 4px 16px}
+  .card{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:26px 28px;margin-bottom:18px}
+  .card h3{margin:0 0 10px;font-size:18px;letter-spacing:-.01em;font-weight:650}
+  .card p{margin:0 0 12px;color:var(--ink-2);font-size:14.5px}
+  .card p:last-child{margin-bottom:0}
+  .lead{font-size:16px;color:var(--ink)}
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media(max-width:860px){.grid3,.grid2{grid-template-columns:1fr}}
+  .pillar{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:22px;box-shadow:var(--shadow)}
+  .pillar .ic{width:42px;height:42px;border-radius:11px;background:var(--clay-soft);display:grid;place-items:center;font-size:20px;margin-bottom:12px}
+  .pillar h4{margin:0 0 6px;font-size:15.5px;font-weight:640}
+  .pillar p{margin:0;color:var(--ink-2);font-size:13.5px}
+  /* concept cards */
+  .concept{display:flex;gap:16px;align-items:flex-start;padding:18px 0;border-bottom:1px solid var(--line)}
+  .concept:last-child{border-bottom:none}
+  .badge{flex:none;font-size:11px;font-weight:700;letter-spacing:.04em;color:#fff;background:var(--clay);border-radius:8px;padding:7px 11px;margin-top:2px}
+  .concept h4{margin:0 0 4px;font-size:15px;font-weight:640}
+  .concept p{margin:0;color:var(--ink-2);font-size:14px}
+  .concept code{font-family:var(--mono);font-size:12.5px;background:var(--paper-2);border:1px solid var(--line);border-radius:6px;padding:1px 6px;color:var(--clay-deep)}
+  /* stack table */
+  .stack{display:grid;grid-template-columns:200px 1fr;gap:0;border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+  .stack .row{display:contents}
+  .stack .l,.stack .r{padding:13px 16px;border-bottom:1px solid var(--line);font-size:14px}
+  .stack .l{background:var(--paper-2);font-weight:600;color:var(--ink)}
+  .stack .r{color:var(--ink-2);background:var(--paper)}
+  .stack .row:last-child .l,.stack .row:last-child .r{border-bottom:none}
+  /* metrics strip */
+  .strip{display:flex;gap:14px;flex-wrap:wrap;margin-top:6px}
+  .stat{flex:1;min-width:150px;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:20px;box-shadow:var(--shadow)}
+  .stat .n{font-size:30px;font-weight:720;letter-spacing:-.02em;color:var(--clay-deep)}
+  .stat .t{font-size:13px;color:var(--ink-3);margin-top:2px}
+  footer{margin-top:40px;color:var(--ink-3);font-size:12.5px;text-align:center}
+  footer a{color:var(--clay-deep);text-decoration:none}
+  .cta{display:inline-flex;align-items:center;gap:8px;background:var(--clay);color:#fff;text-decoration:none;font-weight:560;font-size:14px;padding:11px 18px;border-radius:11px;border:1px solid var(--clay);transition:.18s}
+  .cta:hover{background:var(--clay-deep);transform:translateY(-1px)}
+  /* flow diagram */
+  .flow{display:flex;flex-direction:column;align-items:center;gap:0;padding:8px 0 4px}
+  .fnode{width:100%;max-width:560px;background:var(--paper);border:1px solid var(--line);border-radius:14px;
+    padding:16px 20px;box-shadow:var(--shadow);display:flex;align-items:center;gap:16px;position:relative}
+  .fnode .fic{width:40px;height:40px;border-radius:11px;flex:none;display:grid;place-items:center;font-size:19px;
+    background:var(--clay-soft);color:var(--clay-deep)}
+  .fnode .fbody h4{margin:0 0 2px;font-size:14.5px;font-weight:640}
+  .fnode .fbody p{margin:0;font-size:12.5px;color:var(--ink-2)}
+  .fnode .fstep{position:absolute;top:-9px;left:18px;font-size:10px;font-weight:700;letter-spacing:.06em;
+    color:#fff;background:var(--clay);border-radius:6px;padding:2px 8px}
+  .fnode.blue .fic{background:var(--blue-soft,#E2EAF1);color:#4A6A88}
+  .fnode.blue .fstep{background:#5C7E9E}
+  .fnode.green .fic{background:var(--green-soft);color:var(--green)}
+  .fnode.green .fstep{background:var(--green)}
+  .farrow{width:2px;height:26px;background:linear-gradient(var(--line),var(--clay));position:relative}
+  .farrow::after{content:"";position:absolute;bottom:-1px;left:50%;transform:translateX(-50%);
+    border-left:5px solid transparent;border-right:5px solid transparent;border-top:7px solid var(--clay)}
+  .farrow.loop{background:linear-gradient(var(--green),var(--line))}
+  .farrow.loop::after{display:none}
+  .floopback{max-width:560px;width:100%;display:flex;align-items:center;gap:8px;justify-content:center;
+    color:var(--green);font-size:12px;font-weight:560;margin-top:8px}
+  .floopback .ll{flex:1;height:1px;background:repeating-linear-gradient(90deg,var(--green) 0 6px,transparent 6px 12px)}
+</style>
+
+</head>
+<body>
+<div class="wrap">
+
+  <!-- Nav -->
+  <div class="nav">
+    <div class="brand">
+      <div class="logo">∞</div>
+      <div><h1>infra&#8209;act</h1><p>GPU RoCEv2 fabric</p></div>
+    </div>
+    <div class="links">
+      <a href="index.html">Console</a>
+      <a href="fabric.html">Fabric</a>
+      <a href="architecture.html">Architecture</a>
+      <a href="about.html" class="active">About</a>
+    </div>
+  </div>
+
+  <!-- Hero -->
+  <section class="hero">
+    <div class="blob"></div>
+    <div class="eyebrow">About the project</div>
+    <h2>Infrastructure that acts on its own.</h2>
+    <p>infra&#8209;act is a production&#8209;style platform for running lossless, high&#8209;throughput
+       GPU workloads on Kubernetes — built on RDMA / RoCEv2 and designed to be dynamic,
+       flexible, and self&#8209;healing from day one.</p>
+  </section>
+
+  <!-- Mission -->
+  <div class="card">
+    <h3>What it is</h3>
+    <p class="lead">Modern AI training and inference push enormous amounts of data between
+      GPUs. <strong>RDMA over Converged Ethernet (RoCEv2)</strong> moves that data with
+      ultra&#8209;low latency by letting NICs talk GPU&#8209;to&#8209;GPU directly — but RDMA only
+      works if the network never drops a packet.</p>
+    <p>infra&#8209;act makes the fabric <strong>lossless and congestion&#8209;aware</strong> end&#8209;to&#8209;end
+      (PFC + ECN + DCQCN), provisions it <strong>dynamically</strong> through Kubernetes
+      operators, and keeps it healthy with a <strong>closed self&#8209;healing loop</strong> — so
+      a single bad link or NIC never takes down a training run.</p>
+  </div>
+
+  <!-- Three pillars -->
+  <div class="section-title">The three pillars</div>
+  <div class="grid3">
+    <div class="pillar">
+      <div class="ic">⚡</div>
+      <h4>Dynamic</h4>
+      <p>SR&#8209;IOV VFs, RDMA devices, and IPs are provisioned on demand by operators.
+         Workloads just request <code>nvidia.com/gpu</code> + <code>rdma/…</code> and a Multus network.</p>
+    </div>
+    <div class="pillar">
+      <div class="ic">⚙︎</div>
+      <h4>Flexible</h4>
+      <p>Everything is values&#8209;driven. Swap NIC selectors, DSCP/PCP classes, VF counts,
+         MTU, and DCQCN parameters from one <code>values.yaml</code> — no template edits.</p>
+    </div>
+    <div class="pillar">
+      <div class="ic">♻︎</div>
+      <h4>Self&#8209;healing</h4>
+      <p>Continuous link / PFC / RDMA / GPU probes feed a controller that restarts,
+         resets, cordons, drains, or fences — least&#8209;invasive first.</p>
+    </div>
+  </div>
+
+  <!-- Flow diagram -->
+  <div class="section-title">How it flows · end-to-end</div>
+  <div class="card">
+    <div class="flow">
+
+      <div class="fnode blue">
+        <span class="fstep">STEP 1 · PROVISION</span>
+        <div class="fic">☸</div>
+        <div class="fbody"><h4>Kubernetes operators</h4>
+          <p>GPU · Network · SR&#8209;IOV operators install on labeled nodes and advertise
+             <code>nvidia.com/gpu</code> + <code>rdma/…</code>.</p></div>
+      </div>
+      <div class="farrow"></div>
+
+      <div class="fnode blue">
+        <span class="fstep">STEP 2 · ATTACH</span>
+        <div class="fic">🔌</div>
+        <div class="fbody"><h4>SR&#8209;IOV VF + Multus</h4>
+          <p>A Virtual Function is created on the ConnectX NIC; Multus + whereabouts give
+             the pod a second, RDMA&#8209;capable interface.</p></div>
+      </div>
+      <div class="farrow"></div>
+
+      <div class="fnode">
+        <span class="fstep">STEP 3 · TUNE</span>
+        <div class="fic">🎛</div>
+        <div class="fbody"><h4>roce&#8209;tune makes it lossless</h4>
+          <p>PFC (prio 3) + ECN + DCQCN applied to the VF — DSCP 26, ToS 104, MTU 9000.</p></div>
+      </div>
+      <div class="farrow"></div>
+
+      <div class="fnode">
+        <span class="fstep">STEP 4 · RUN</span>
+        <div class="fic">⚡</div>
+        <div class="fbody"><h4>GPUDirect RDMA traffic</h4>
+          <p>NCCL moves data GPU&#8209;to&#8209;GPU across the fabric. ECN marks + CNPs let DCQCN
+             keep it at line rate — PFC stays near zero.</p></div>
+      </div>
+      <div class="farrow"></div>
+
+      <div class="fnode green">
+        <span class="fstep">STEP 5 · OBSERVE</span>
+        <div class="fic">🩺</div>
+        <div class="fbody"><h4>Health probe</h4>
+          <p>Every node reports <code>RoCEHealthy</code> / <code>RDMADeviceHealthy</code> /
+             <code>GPUHealthy</code> conditions.</p></div>
+      </div>
+      <div class="farrow loop"></div>
+
+      <div class="fnode green">
+        <span class="fstep">STEP 6 · HEAL</span>
+        <div class="fic">♻︎</div>
+        <div class="fbody"><h4>Remediation controller</h4>
+          <p>On a fault it escalates least&#8209;invasive&#8209;first:
+             restart → reset NIC → cordon → drain → fence — then auto&#8209;recovers.</p></div>
+      </div>
+
+      <div class="floopback">
+        <span class="ll"></span>↺ closed loop — recovery returns to a healthy fabric<span class="ll"></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Concepts -->
+  <div class="section-title">The congestion-control trio</div>
+
+  <div class="card">
+    <div class="concept">
+      <span class="badge">PFC</span>
+      <div>
+        <h4>Priority Flow Control · IEEE 802.1Qbb</h4>
+        <p>Per&#8209;priority PAUSE frames stop a link from dropping packets when a queue
+           fills — applied only to the RoCE priority (<code>prio 3</code>) so other traffic
+           is untouched. It's the safety net of last resort.</p>
+      </div>
+    </div>
+    <div class="concept">
+      <span class="badge">ECN</span>
+      <div>
+        <h4>Explicit Congestion Notification</h4>
+        <p>Instead of dropping, switches <em>mark</em> packets (WRED) when a queue builds.
+           The receiving NIC turns marks into <code>CNP</code> packets sent back to the sender.</p>
+      </div>
+    </div>
+    <div class="concept">
+      <span class="badge">DCQCN</span>
+      <div>
+        <h4>Data Center Quantized Congestion Notification</h4>
+        <p>The ConnectX rate&#8209;control loop. On a CNP it throttles the sender, then probes
+           back up — keeping throughput near line rate and PFC pauses near zero.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Stack -->
+  <div class="section-title">The stack it wires together</div>
+  <div class="stack">
+    <div class="row"><div class="l">GPU lifecycle</div><div class="r">NVIDIA GPU Operator — driver, device&#8209;plugin, DCGM, MIG, toolkit</div></div>
+    <div class="row"><div class="l">RDMA / NIC</div><div class="r">NVIDIA Network Operator — OFED, RDMA shared device plugin, nv&#8209;peer&#8209;mem</div></div>
+    <div class="row"><div class="l">SR&#8209;IOV VFs</div><div class="r">SR&#8209;IOV Network Operator — VF provisioning + device plugin</div></div>
+    <div class="row"><div class="l">Multi&#8209;NIC pods</div><div class="r">Multus CNI + whereabouts IPAM</div></div>
+    <div class="row"><div class="l">Lossless fabric</div><div class="r">PFC (802.1Qbb) · ECN · DCQCN tuned end&#8209;to&#8209;end</div></div>
+    <div class="row"><div class="l">Self&#8209;healing</div><div class="r">Health DaemonSet + remediation controller + NHC fencing</div></div>
+  </div>
+
+  <!-- Numbers -->
+  <div class="section-title">By the numbers</div>
+  <div class="strip">
+    <div class="stat"><div class="n">5</div><div class="t">remediation stages, least&#8209;invasive first</div></div>
+    <div class="stat"><div class="n">DSCP 26</div><div class="t">RoCE class · priority 3 · ToS 104</div></div>
+    <div class="stat"><div class="n">9000</div><div class="t">jumbo MTU, end&#8209;to&#8209;end</div></div>
+    <div class="stat"><div class="n">~0</div><div class="t">target PFC pauses (ECN+DCQCN do the work)</div></div>
+  </div>
+
+  <!-- CTA -->
+  <div class="card" style="margin-top:18px;text-align:center">
+    <h3>See it in action</h3>
+    <p>Open the live console to inject a fault and watch the fabric heal itself, or
+       explore the detailed architecture diagram.</p>
+    <div style="display:flex;gap:12px;justify-content:center;margin-top:8px;flex-wrap:wrap">
+      <a class="cta" href="index.html">⚡ Open the console</a>
+      <a class="cta" href="architecture.html" style="background:transparent;color:var(--clay-deep)">View the architecture →</a>
+    </div>
+  </div>
+
+  <footer>infra&#8209;act · dynamic, flexible, self&#8209;healing GPU fabric · <a href="../README.md">README</a></footer>
+</div>
+</body>
+</html>

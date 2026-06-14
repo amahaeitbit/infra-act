@@ -1,0 +1,42 @@
+# RBAC for the demo remediation controller (same perms as production).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: infra-act
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: infra-act-healer
+  namespace: infra-act
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: infra-act-healer
+rules:
+  - apiGroups: [""]
+    resources: ["nodes", "nodes/status"]
+    verbs: ["get", "list", "watch", "patch", "update"]
+  - apiGroups: [""]
+    resources: ["pods", "pods/eviction"]
+    verbs: ["get", "list", "watch", "delete", "create"]
+  - apiGroups: [""]
+    resources: ["events"]
+    verbs: ["create", "patch"]
+  - apiGroups: ["apps"]
+    resources: ["daemonsets"]
+    verbs: ["get", "list", "watch", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: infra-act-healer
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: infra-act-healer
+subjects:
+  - kind: ServiceAccount
+    name: infra-act-healer
+    namespace: infra-act

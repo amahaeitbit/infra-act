@@ -1,0 +1,82 @@
+# =============================================================================
+# infra-act — LIVE local demo on Docker.
+# Six real containers reproduce the self-healing control loop end to end:
+#
+#   fabric-sim    cluster + BGP/EVPN fabric state (REST API)        :8088 -> :8080
+#   probe         RoCE health probe       -> writes RoCEHealthy
+#   path-monitor  BGP/BFD + ECMP monitor  -> writes BGP/PathHealthy
+#   remediation   watches conditions, heals unhealthy nodes
+#   alert-agent   pushes Photon notifications on every transition
+#   photon-mock   Photon receiver + LIVE web dashboard             :9099 -> :9099
+#
+# Build context is the REPO ROOT (..) so the image can COPY demo/docker/agents.
+#   docker compose -f demo/docker/docker-compose.yml up --build
+# Then open http://localhost:9099  and run:  make demo-live-fault
+# =============================================================================
+name: infra-act-demo
+
+services:
+  fabric-sim:
+    build:
+      context: ../..
+      dockerfile: demo/docker/Dockerfile
+    image: infra-act/demo:latest
+    command: ["python3", "/opt/infra-act/fabric_sim.py"]
+    ports:
+      - "8088:8080"
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8080/healthz')"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  photon-mock:
+    image: infra-act/demo:latest
+    command: ["python3", "/opt/infra-act/photon_mock.py"]
+    ports:
+      - "9099:9099"
+    depends_on:
+      - fabric-sim
+
+  probe:
+    image: infra-act/demo:latest
+    command: ["python3", "/opt/infra-act/probe.py"]
+    environment:
+      FABRIC_URL: "http://fabric-sim:8080"
+      PROBE_INTERVAL: "4"
+    depends_on:
+      fabric-sim:
+        condition: service_healthy
+
+  path-monitor:
+    image: infra-act/demo:latest
+    command: ["python3", "/opt/infra-act/path_monitor.py"]
+    environment:
+      FABRIC_URL: "http://fabric-sim:8080"
+      PROBE_INTERVAL: "4"
+      MIN_ECMP_PATHS: "2"
+    depends_on:
+      fabric-sim:
+        condition: service_healthy
+
+  remediation:
+    image: infra-act/demo:latest
+    command: ["python3", "/opt/infra-act/remediation.py"]
+    environment:
+      FABRIC_URL: "http://fabric-sim:8080"
+      COOLDOWN_SECONDS: "12"
+    depends_on:
+      fabric-sim:
+        condition: service_healthy
+
+  alert-agent:
+    image: infra-act/demo:latest
+    command: ["python3", "/opt/infra-act/alert_agent.py"]
+    environment:
+      FABRIC_URL: "http://fabric-sim:8080"
+      PHOTON_URL: "http://photon-mock:9099/api/push"
+      CLUSTER_NAME: "infra-act"
+      POLL_SECONDS: "3"
+    depends_on:
+      fabric-sim:
+        condition: service_healthy

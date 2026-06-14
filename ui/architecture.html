@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>infra-act · Architecture &amp; Flow</title>
+<style>
+  :root{
+    --ivory:#F7F4EE;--paper:#FFFFFF;--paper-2:#FBF9F4;--ink:#1A1915;--ink-2:#55514A;
+    --ink-3:#8A857C;--line:#E7E2D8;--clay:#E8623B;--clay-deep:#CF4118;--clay-soft:#FCE0D6;
+
+    --green:#5B8C6E;--green-soft:#E4EEE6;--amber:#C9971F;--amber-soft:#F6ECCF;--red:#C0492F;
+    --blue:#5C7E9E;--blue-soft:#E2EAF1;
+    --radius:16px;--shadow:0 1px 2px rgba(26,25,21,.04),0 8px 28px rgba(26,25,21,.06);
+    --mono:"SF Mono",ui-monospace,Menlo,Consolas,monospace;
+    --sans:"Styrene B",-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,system-ui,sans-serif;
+  }
+  *{box-sizing:border-box}html,body{margin:0;padding:0}
+  body{background:var(--ivory);color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased;line-height:1.6}
+  ::selection{background:var(--clay-soft)}
+  .wrap{max-width:1180px;margin:0 auto;padding:28px 28px 90px}
+  /* nav */
+  .nav{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+  .brand{display:flex;align-items:center;gap:13px}
+  .logo{width:38px;height:38px;border-radius:11px;background:radial-gradient(120% 120% at 30% 20%,#E68E6E,var(--clay) 55%,var(--clay-deep));display:grid;place-items:center;color:#fff;font-weight:700;font-size:17px;box-shadow:var(--shadow)}
+  .brand h1{font-size:19px;letter-spacing:-.02em;margin:0;font-weight:650}
+  .brand p{margin:0;color:var(--ink-3);font-size:12.5px}
+  .links{display:flex;gap:6px}
+  .links a{font-size:13.5px;color:var(--ink-2);text-decoration:none;padding:8px 14px;border-radius:999px;border:1px solid transparent}
+  .links a:hover{background:var(--paper);border-color:var(--line)}
+  .links a.active{background:var(--clay-soft);color:var(--clay-deep);border-color:#EAD4C7;font-weight:560}
+  /* hero */
+  .hero{margin:26px 0 24px;padding:30px 34px;border-radius:var(--radius);background:linear-gradient(180deg,#FFFDF9,#FBF7F0);border:1px solid var(--line);box-shadow:var(--shadow);position:relative;overflow:hidden}
+  .hero .blob{position:absolute;right:-60px;top:-60px;width:240px;height:240px;border-radius:50%;background:radial-gradient(closest-side,var(--clay-soft),transparent);opacity:.85}
+  .eyebrow{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--clay-deep);font-weight:650}
+  .hero h2{margin:9px 0 10px;font-size:30px;letter-spacing:-.03em;font-weight:700}
+  .hero p{margin:0;color:var(--ink-2);font-size:15.5px;max-width:660px}
+  /* controls */
+  .toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:0 0 16px}
+  .btn{font-family:var(--sans);font-size:13.5px;font-weight:560;cursor:pointer;border-radius:10px;padding:9px 15px;border:1px solid var(--line);background:var(--paper);color:var(--ink);transition:.18s}
+  .btn:hover{border-color:#D8D2C6;transform:translateY(-1px)}
+  .btn.primary{background:var(--clay);border-color:var(--clay);color:#fff}
+  .btn.primary:hover{background:var(--clay-deep)}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;margin-left:auto;font-size:12.5px;color:var(--ink-2)}
+  .legend i{display:inline-block;width:22px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+  /* diagram card */
+  .stage-card{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:14px}
+  svg{width:100%;height:auto;display:block;border-radius:12px;background:
+     radial-gradient(circle at 1px 1px,#ECE6DB 1px,transparent 0) 0 0/22px 22px,var(--paper-2)}
+  .section-title{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3);font-weight:650;margin:34px 4px 14px}
+  /* detail cards under diagram */
+  .grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+  @media(max-width:980px){.grid4{grid-template-columns:1fr 1fr}}
+  @media(max-width:620px){.grid4{grid-template-columns:1fr}}
+  .dcard{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:18px;box-shadow:var(--shadow)}
+  .dcard .num{font-size:11px;font-weight:700;letter-spacing:.06em;color:var(--clay-deep);background:var(--clay-soft);display:inline-block;padding:3px 9px;border-radius:6px;margin-bottom:9px}
+  .dcard h4{margin:0 0 5px;font-size:14.5px;font-weight:640}
+  .dcard p{margin:0;font-size:13px;color:var(--ink-2)}
+  /* congestion legend row */
+  .flowrow{display:flex;gap:14px;flex-wrap:wrap;margin-top:4px}
+  .flowstep{flex:1;min-width:150px;background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:16px;box-shadow:var(--shadow);position:relative}
+  .flowstep .lab{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#fff;background:var(--clay);border-radius:6px;padding:3px 8px}
+  .flowstep h4{margin:9px 0 4px;font-size:14px;font-weight:640}
+  .flowstep p{margin:0;font-size:12.5px;color:var(--ink-2)}
+  .flowstep.green .lab{background:var(--green)} .flowstep.amber .lab{background:var(--amber)} .flowstep.red .lab{background:var(--red)}
+  footer{margin-top:38px;color:var(--ink-3);font-size:12.5px;text-align:center}
+  footer a{color:var(--clay-deep);text-decoration:none}
+  /* svg label text */
+  .t-title{font:650 13px var(--sans);fill:var(--ink)}
+  .t-sub{font:400 10.5px var(--mono);fill:var(--ink-3)}
+  .t-band{font:650 11px var(--sans);fill:var(--ink-3);letter-spacing:.08em;text-transform:uppercase}
+  .t-edge{font:500 10px var(--mono);fill:var(--ink-2)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- Nav -->
+  <div class="nav">
+    <div class="brand">
+      <div class="logo">∞</div>
+      <div><h1>infra&#8209;act</h1><p>GPU RoCEv2 fabric</p></div>
+    </div>
+    <div class="links">
+      <a href="index.html">Console</a>
+      <a href="fabric.html">Fabric</a>
+      <a href="architecture.html" class="active">Architecture</a>
+      <a href="about.html">About</a>
+    </div>
+  </div>
+
+  <!-- Hero -->
+  <section class="hero">
+    <div class="blob"></div>
+    <div class="eyebrow">Design &amp; data flow</div>
+    <h2>How a GPU packet stays lossless.</h2>
+    <p>A detailed, animated view of the infra&#8209;act stack — from Kubernetes operators that
+       provision the fabric, down to the ConnectX NICs and switches where PFC, ECN and
+       DCQCN keep RoCEv2 traffic flowing without loss, wrapped in a self&#8209;healing loop.</p>
+  </section>
+
+  <!-- Toolbar -->
+  <div class="toolbar">
+    <button class="btn primary" id="btn-flow" onclick="toggleFlow()">⏸ Pause data flow</button>
+    <button class="btn" onclick="fireCongestion()">⚡ Trigger congestion</button>
+    <div class="legend">
+      <span><i style="background:var(--clay)"></i>RoCEv2 data</span>
+      <span><i style="background:var(--blue)"></i>control / provisioning</span>
+      <span><i style="background:var(--green)"></i>health &amp; healing</span>
+    </div>
+  </div>
+
+  <!-- Architecture diagram -->
+  <div class="stage-card">
+    <svg id="diagram" viewBox="0 0 1140 720" role="img" aria-label="infra-act architecture diagram">
+      <defs>
+        <marker id="arrow" markerWidth="9" markerHeight="9" refX="6" refY="3" orient="auto">
+          <path d="M0,0 L6,3 L0,6 Z" fill="#9A948A"/>
+        </marker>
+        <marker id="arrow-clay" markerWidth="9" markerHeight="9" refX="6" refY="3" orient="auto">
+          <path d="M0,0 L6,3 L0,6 Z" fill="#E8623B"/>
+        </marker>
+
+        <marker id="arrow-green" markerWidth="9" markerHeight="9" refX="6" refY="3" orient="auto">
+          <path d="M0,0 L6,3 L0,6 Z" fill="#5B8C6E"/>
+        </marker>
+        <linearGradient id="gpu" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#FBF7F0"/>
+        </linearGradient>
+        <filter id="soft" x="-20%" y="-20%" width="140%" height="140%">
+          <feDropShadow dx="0" dy="3" stdDeviation="6" flood-color="#1A1915" flood-opacity="0.08"/>
+        </filter>
+      </defs>
+
+      <!-- ===== BAND 1: Control plane (operators) ===== -->
+      <text x="40" y="38" class="t-band">Kubernetes control plane · provisioning</text>
+      <!-- operator boxes -->
+      <g filter="url(#soft)">
+        <rect x="40"  y="50" width="240" height="78" rx="13" fill="#fff" stroke="#E7E2D8"/>
+        <rect x="305" y="50" width="240" height="78" rx="13" fill="#fff" stroke="#E7E2D8"/>
+        <rect x="570" y="50" width="240" height="78" rx="13" fill="#fff" stroke="#E7E2D8"/>
+        <rect x="835" y="50" width="265" height="78" rx="13" fill="#fff" stroke="#E7E2D8"/>
+      </g>
+      <text x="60"  y="80" class="t-title">GPU Operator</text>
+      <text x="60"  y="100" class="t-sub">driver · device-plugin</text>
+      <text x="60"  y="114" class="t-sub">DCGM · MIG</text>
+      <text x="325" y="80" class="t-title">Network Operator</text>
+      <text x="325" y="100" class="t-sub">OFED · RDMA plugin</text>
+      <text x="325" y="114" class="t-sub">nv-peer-mem</text>
+      <text x="590" y="80" class="t-title">SR-IOV Operator</text>
+      <text x="590" y="100" class="t-sub">VF provisioning</text>
+      <text x="590" y="114" class="t-sub">device plugin</text>
+      <text x="855" y="80" class="t-title">Multus + whereabouts</text>
+      <text x="855" y="100" class="t-sub">2nd NIC attach</text>
+      <text x="855" y="114" class="t-sub">cluster-wide IPAM</text>
+
+      <!-- control arrows down to node band -->
+      <g stroke="#5C7E9E" stroke-width="1.6" fill="none" stroke-dasharray="5 5">
+        <path d="M160,128 L300,210" marker-end="url(#arrow)"/>
+        <path d="M425,128 L470,210" marker-end="url(#arrow)"/>
+        <path d="M690,128 L640,210" marker-end="url(#arrow)"/>
+        <path d="M960,128 L800,210" marker-end="url(#arrow)"/>
+      </g>
+
+      <!-- ===== BAND 2: infra-act components ===== -->
+      <text x="40" y="184" class="t-band">infra-act · tuning &amp; self-healing</text>
+      <g filter="url(#soft)">
+        <rect x="40" y="196" width="300" height="70" rx="13" fill="#FFF8F4" stroke="#EAD4C7"/>
+        <rect x="360" y="196" width="300" height="70" rx="13" fill="#FFF8F4" stroke="#EAD4C7"/>
+        <rect x="680" y="196" width="420" height="70" rx="13" fill="#F2F7F3" stroke="#CFE3D5"/>
+      </g>
+      <text x="60" y="226" class="t-title">roce-tune DaemonSet</text>
+      <text x="60" y="247" class="t-sub">PFC · ECN · DCQCN → sysfs / mlnx_qos</text>
+      <text x="380" y="226" class="t-title">SriovNetwork + NAD</text>
+      <text x="380" y="247" class="t-sub">VF pool · vlanQoS 3 · whereabouts IPAM</text>
+      <text x="700" y="220" class="t-title">health probe → remediation controller</text>
+      <text x="700" y="241" class="t-sub">node conditions → restart·reset·cordon·drain·fence</text>
+
+      <!-- ===== BAND 3: the node ===== -->
+      <text x="40" y="318" class="t-band">RoCE / GPU node</text>
+      <g filter="url(#soft)">
+        <rect x="40" y="330" width="1060" height="150" rx="16" fill="url(#gpu)" stroke="#E7E2D8"/>
+      </g>
+      <!-- GPUs -->
+      <g filter="url(#soft)">
+        <rect x="70" y="360" width="150" height="90" rx="12" fill="#fff" stroke="#E7E2D8"/>
+        <rect x="240" y="360" width="150" height="90" rx="12" fill="#fff" stroke="#E7E2D8"/>
+      </g>
+      <text x="92" y="392" class="t-title">GPU 0</text><text x="92" y="412" class="t-sub">HBM</text>
+      <text x="262" y="392" class="t-title">GPU 7</text><text x="262" y="412" class="t-sub">HBM</text>
+      <!-- NIC -->
+      <g filter="url(#soft)">
+        <rect x="470" y="355" width="260" height="100" rx="12" fill="#FFF8F4" stroke="#EAD4C7"/>
+      </g>
+      <text x="492" y="385" class="t-title">ConnectX NIC</text>
+      <text x="492" y="406" class="t-sub">VF · DSCP 26 · prio 3</text>
+      <text x="492" y="421" class="t-sub">PFC + ECN + DCQCN · MTU 9000</text>
+      <!-- node pill (health) -->
+      <g filter="url(#soft)">
+        <rect x="780" y="360" width="290" height="90" rx="12" fill="#F2F7F3" stroke="#CFE3D5"/>
+      </g>
+      <text x="800" y="390" class="t-title" id="node-title">node: healthy</text>
+      <text x="800" y="411" class="t-sub" id="node-sub">RoCEHealthy=True · pause≈0</text>
+      <circle id="node-led" cx="1048" cy="385" r="8" fill="#5B8C6E"/>
+
+      <!-- GPUDirect RDMA arrow GPU<->NIC -->
+      <g stroke="#E8623B" stroke-width="2" fill="none">
+        <path d="M390,405 L470,405" marker-end="url(#arrow-clay)"/>
+      </g>
+
+      <text x="398" y="396" class="t-edge">GPUDirect</text>
+
+      <!-- health arrow node->controller (up) -->
+      <g stroke="#5B8C6E" stroke-width="1.6" fill="none" stroke-dasharray="4 4">
+        <path d="M880,360 L880,266" marker-end="url(#arrow-green)"/>
+      </g>
+      <text x="888" y="312" class="t-edge" fill="#5B8C6E">conditions</text>
+      <!-- remediation arrow controller->node (down) -->
+      <g stroke="#5B8C6E" stroke-width="1.6" fill="none" stroke-dasharray="4 4">
+        <path d="M980,266 L980,360" marker-end="url(#arrow-green)"/>
+      </g>
+      <text x="988" y="312" class="t-edge" fill="#5B8C6E">heal</text>
+
+      <!-- ===== BAND 4: fabric ===== -->
+      <text x="40" y="528" class="t-band">Leaf / spine fabric · lossless CoS 3</text>
+      <g filter="url(#soft)">
+        <rect x="330" y="540" width="220" height="64" rx="12" fill="#fff" stroke="#E7E2D8"/>
+        <rect x="590" y="540" width="220" height="64" rx="12" fill="#fff" stroke="#E7E2D8"/>
+      </g>
+      <text x="352" y="568" class="t-title">Leaf switch</text>
+      <text x="352" y="588" class="t-sub">PFC CoS3 · WRED+ECN</text>
+      <text x="612" y="568" class="t-title">Spine</text>
+      <text x="612" y="588" class="t-sub">ECN marking</text>
+
+      <!-- NIC <-> fabric (the animated data path) -->
+      <path id="path-data" d="M600,455 L440,540" fill="none" stroke="#EAD9CF" stroke-width="3"/>
+      <path id="path-data2" d="M600,455 L700,540" fill="none" stroke="#EAD9CF" stroke-width="3"/>
+      <text x="455" y="505" class="t-edge" fill="#C75D3C">RoCEv2 UDP/IP</text>
+      <!-- ECN/CNP return -->
+      <path id="path-cnp" d="M700,545 L605,460" fill="none" stroke="#E4EEE6" stroke-width="3"/>
+      <text x="715" y="510" class="t-edge" fill="#5B8C6E">ECN ▸ CNP</text>
+
+      <!-- animated flow dots (data) -->
+      <circle r="5" fill="#E8623B" class="flowdot">
+        <animateMotion id="m1" dur="2.2s" repeatCount="indefinite"
+          path="M600,455 L440,540"/>
+      </circle>
+      <circle r="5" fill="#E8623B" class="flowdot">
+
+        <animateMotion id="m2" dur="2.2s" begin="0.7s" repeatCount="indefinite"
+          path="M600,455 L700,540"/>
+      </circle>
+      <!-- CNP dot (green, returning) -->
+      <circle r="4.5" fill="#5B8C6E" class="flowdot">
+        <animateMotion id="m3" dur="2.6s" begin="1.1s" repeatCount="indefinite"
+          path="M700,545 L605,460"/>
+      </circle>
+    </svg>
+  </div>
+
+  <!-- Provisioning flow steps -->
+  <div class="section-title">Provisioning flow · how capacity appears</div>
+  <div class="grid4">
+    <div class="dcard"><div class="num">STEP 1</div><h4>Operators land</h4>
+      <p>GPU / Network / SR-IOV operators install DaemonSets on labeled nodes.</p></div>
+    <div class="dcard"><div class="num">STEP 2</div><h4>VFs provisioned</h4>
+      <p><code>SriovNetworkNodePolicy</code> creates N VFs; device plugin advertises <code>rdma/…</code>.</p></div>
+    <div class="dcard"><div class="num">STEP 3</div><h4>Pod scheduled</h4>
+      <p>Pod requests GPU + RDMA and a Multus net; whereabouts assigns an IP.</p></div>
+    <div class="dcard"><div class="num">STEP 4</div><h4>Fabric tuned</h4>
+      <p>roce-tune has already made the VF lossless (PFC/ECN/DCQCN). NCCL runs.</p></div>
+  </div>
+
+  <!-- Congestion-control flow -->
+  <div class="section-title">Congestion control · the PFC / ECN / DCQCN loop</div>
+  <div class="flowrow">
+    <div class="flowstep amber"><span class="lab">1 · build</span>
+      <h4>Queue fills</h4><p>A switch egress queue starts to grow under heavy GPU traffic.</p></div>
+    <div class="flowstep amber"><span class="lab">2 · ECN</span>
+      <h4>Mark, don't drop</h4><p>WRED marks the IP ECN bits instead of dropping the packet.</p></div>
+    <div class="flowstep green"><span class="lab">3 · CNP</span>
+      <h4>Notify sender</h4><p>The receiver NIC turns marks into CNPs sent back to the source.</p></div>
+    <div class="flowstep green"><span class="lab">4 · DCQCN</span>
+      <h4>Throttle &amp; recover</h4><p>The sender cuts rate, then probes back up — smooth and lossless.</p></div>
+    <div class="flowstep red"><span class="lab">5 · PFC</span>
+      <h4>Last resort</h4><p>Only if the queue still grows: a per-priority PAUSE. Should be rare.</p></div>
+  </div>
+
+  <footer>infra&#8209;act · architecture &amp; data flow · see <a href="../docs/architecture.md">docs/architecture.md</a> &amp; <a href="../docs/roce-tuning.md">roce-tuning.md</a></footer>
+</div>
+
+<script>
+  let flowing = true;
+  const dots = document.querySelectorAll('.flowdot');
+  const svg = document.getElementById('diagram');
+
+  function toggleFlow(){
+    flowing = !flowing;
+    const btn = document.getElementById('btn-flow');
+    if(flowing){
+      svg.unpauseAnimations(); btn.textContent = '⏸ Pause data flow'; btn.classList.add('primary');
+    }else{
+      svg.pauseAnimations(); btn.textContent = '▶ Resume data flow'; btn.classList.remove('primary');
+    }
+  }
+
+  // Trigger a congestion episode: node turns amber/red, data slows, PFC appears, then recovers.
+  let busy = false;
+  function fireCongestion(){
+    if(busy) return; busy = true;
+    const led = document.getElementById('node-led');
+    const title = document.getElementById('node-title');
+    const sub = document.getElementById('node-sub');
+    const dpath = document.getElementById('path-data');
+    const dpath2 = document.getElementById('path-data2');
+
+    // ECN marking phase (amber)
+    led.setAttribute('fill','#C9971F');
+    title.textContent = 'node: congested';
+    sub.textContent = 'ECN marking ▸ CNP ▸ DCQCN throttling';
+    dpath.setAttribute('stroke','#F6ECCF'); dpath2.setAttribute('stroke','#F6ECCF');
+
+    // PFC last-resort phase (red) after 1.4s
+    setTimeout(()=>{
+      led.setAttribute('fill','#C0492F');
+      title.textContent = 'node: PFC pause (last resort)';
+      sub.textContent = 'RoCEHealthy degraded · pause frames rising';
+    }, 1400);
+
+    // recovery after 3.4s
+    setTimeout(()=>{
+      led.setAttribute('fill','#5B8C6E');
+      title.textContent = 'node: healthy';
+      sub.textContent = 'RoCEHealthy=True · pause≈0';
+      dpath.setAttribute('stroke','#EAD9CF'); dpath2.setAttribute('stroke','#EAD9CF');
+      busy = false;
+    }, 3400);
+  }
+</script>
+</body>
+</html>

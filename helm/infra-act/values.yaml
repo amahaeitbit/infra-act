@@ -1,0 +1,207 @@
+# =============================================================================
+# infra-act — single source of truth for the whole GPU/RoCE stack.
+# Everything below is overridable: `helm upgrade ... -f myvalues.yaml`.
+# =============================================================================
+
+global:
+  namespace: infra-act
+
+# -----------------------------------------------------------------------------
+# Hardware targeting — change these to match YOUR nodes, nothing else.
+# -----------------------------------------------------------------------------
+hardware:
+  # Label that marks RoCE/GPU-capable nodes. The SR-IOV operator's NFD usually
+  # sets feature.node.kubernetes.io/pci-15b3.present=true for Mellanox/NVIDIA.
+  nodeSelector:
+    feature.node.kubernetes.io/pci-15b3.present: "true"
+  # ConnectX physical functions to provision VFs from (per node naming).
+  pfNames:
+    - ens1f0
+    - ens1f1
+  # Vendor/device for SR-IOV selection (15b3 = NVIDIA/Mellanox).
+  vendor: "15b3"
+  # ConnectX-5=1017, CX-6=101b/101d, CX-7=1021 — set to your part.
+  deviceIDs:
+    - "101b"
+    - "1021"
+  mtu: 9000
+
+# -----------------------------------------------------------------------------
+# RoCEv2 lossless fabric — PFC / ECN / DCQCN. Maps 1:1 to docs/roce-tuning.md.
+# Consumed by the roce-tune DaemonSet (rendered into tuning.env).
+# -----------------------------------------------------------------------------
+roce:
+  enabled: true
+  # The single traffic class used end-to-end (NIC + switches must agree).
+  trafficClass:
+    dscp: 26          # RoCE data DSCP  -> ToS 104
+    priority: 3       # 802.1p / switch CoS used by PFC
+    cos: 3
+  cnp:
+    dscp: 48          # CNP DSCP
+    priority: 6       # CNP 802.1p
+    minTimeBetweenCnpsUsec: 4
+
+  # --- PFC (IEEE 802.1Qbb) ---
+  pfc:
+    enabled: true
+    # bitmask across 8 priorities; "1" only on the RoCE priority (prio 3).
+    priorityMask: "0,0,0,1,0,0,0,0"
+    trust: dscp       # trust dscp (preferred for routed RoCE) or pcp
+    # ETS bandwidth share per traffic class (sums to 100).
+    ets:
+      enabled: true
+      tcBandwidth: "10,10,10,50,5,5,5,5"
+
+  # --- ECN ---
+  ecn:
+    enabled: true
+    roceNpEnable: true   # notification point (generate CNPs)
+    roceRpEnable: true   # reaction point (react to CNPs)
+
+  # --- DCQCN (reaction-point + notification-point knobs) ---
+  dcqcn:
+    enabled: true
+    reactionPoint:
+      rpgAiRate: 5            # additive-increase step (Mbps)
+      rpgHaiRate: 50          # hyper-additive-increase step
+      rpgTimeReset: 300       # recovery timer (us)
+      rpgByteReset: 32767
+      rpgThreshold: 5
+      rateReduceMonitorPeriod: 4
+      clampTgtRate: 1
+    notificationPoint:
+      minTimeBetweenCnpsUsec: 4
+
+# -----------------------------------------------------------------------------
+# SR-IOV — dynamic VF provisioning + a Multus-attachable network.
+# -----------------------------------------------------------------------------
+sriov:
+  enabled: true
+  resourceName: rdma_shared_devices_a   # advertised as rdma/rdma_shared_devices_a
+  numVfs: 8
+  deviceType: netdevice                 # netdevice (RoCE) | vfio-pci (DPDK)
+  isRdma: true
+  network:
+    name: roce-sriov-net
+    # whereabouts cluster-wide IPAM pool for the RoCE VFs.
+    ipam:
+      type: whereabouts
+      range: "192.168.50.0/24"
+      gateway: "192.168.50.1"
+
+# -----------------------------------------------------------------------------
+# Operators — toggles + the most important sub-values. Sub-charts get the rest
+# of their defaults from upstream; we only override what matters here.
+# -----------------------------------------------------------------------------
+gpuOperator:
+  enabled: true
+  driver:
+    enabled: true        # set false if you pre-install drivers on the host
+  dcgmExporter:
+    enabled: true
+  mig:
+    strategy: single     # none | single | mixed
+
+networkOperator:
+  enabled: true
+  ofedDriver:
+    deploy: true         # deploy MOFED via operator (false if host has OFED)
+  rdmaSharedDevicePlugin:
+    deploy: true
+  nvPeerMemory:
+    deploy: true         # GPUDirect RDMA (GPU<->NIC zero copy)
+
+sriovOperator:
+  enabled: true
+
+multus:
+  enabled: true          # installed via raw manifest in manifests/01-network
+
+# -----------------------------------------------------------------------------
+# Self-healing — closed-loop health + remediation. See docs/self-healing.md.
+# -----------------------------------------------------------------------------
+selfHealing:
+  enabled: true
+  image: ghcr.io/example/infra-act-healer:0.1.0
+  probe:
+    intervalSeconds: 30
+    thresholds:
+      pfcPausePerSec: 1000        # above this on RoCE prio = "PFC storm"
+      ecnMarkedRatio: 0.30        # fraction of marked pkts that is concerning
+      minBandwidthGbps: 50        # loopback/peer test floor
+  remediation:
+    enabled: true
+    cooldownSeconds: 300          # wait between escalation stages
+    maxUnavailable: 1             # never drain more than this many nodes at once
+    stages:
+      restartDevicePlugin: true   # stage 1
+      reapplyRoceTuning: true     # stage 1
+      resetNic: true              # stage 2
+      cordon: true                # stage 3
+      drain: true                 # stage 4
+      fence: false                # stage 5 (needs NHC/MachineHealthCheck)
+
+# -----------------------------------------------------------------------------
+# Alert agent — watches health/remediation and pushes Photon notifications to
+# the administrator. Complements the remediation controller (notify, not act).
+# -----------------------------------------------------------------------------
+alertAgent:
+  enabled: true
+  adminName: "admin"
+  clusterName: "infra-act"
+  pollSeconds: 20
+  dedupSeconds: 600
+  minSeverity: warning            # info | warning | critical
+  photon:
+    # Push endpoint + credentials for the Photon notification service.
+    # Provide via this chart (stored in a Secret) or reference an existing one.
+    url: ""                       # e.g. https://photon.example.com/api/push
+    token: ""                     # API token / app key
+    user: ""                      # target administrator user/device key
+    existingSecret: ""            # if set, read PHOTON_URL/TOKEN/USER from this Secret
+
+
+# -----------------------------------------------------------------------------
+# BGP EVPN fabric + path monitoring. See docs/bgp-evpn.md.
+# -----------------------------------------------------------------------------
+bgp:
+  enabled: true
+  # Run FRR on the GPU nodes for BGP-to-host / EVPN multihoming (optional).
+  hostRouting: false
+  asnBase: 65100            # node ASN = asnBase + node index (host routing)
+  spineAsn: 65000
+  routerIdFrom: ens1f0
+  ecmpMaxPaths: 64
+  uplinks:
+    - ens1f0
+    - ens1f1
+  evpn:
+    enabled: true
+    vni: 10100
+    vlan: 100
+  bfd:
+    enabled: true
+    minRxMs: 100
+    minTxMs: 100
+    detectMultiplier: 3
+
+pathMonitor:
+  enabled: true
+  intervalSeconds: 30
+  minEcmpPaths: 2          # alert/remediate if a remote drops below this
+  maxPathLossPct: 2        # per-path loss ceiling
+  maxPathRttMs: 5          # per-path RTT ceiling
+  # Remote GPU prefixes to probe across every ECMP next-hop.
+  remotePrefixes:
+    - "192.168.50.0/24"
+
+# -----------------------------------------------------------------------------
+# Observability
+# -----------------------------------------------------------------------------
+monitoring:
+
+  prometheus:
+    enabled: true
+    scrapeRoceCounters: true
+  grafanaDashboards: true

@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ include "infra-act.namespace" . }}
+  labels:
+    {{- include "infra-act.labels" . | nindent 4 }}
+    pod-security.kubernetes.io/enforce: privileged

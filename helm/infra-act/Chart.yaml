@@ -1,0 +1,44 @@
+apiVersion: v2
+name: infra-act
+description: >-
+  Dynamic, flexible, self-healing GPU networking for Kubernetes over RDMA/RoCEv2
+  with PFC, ECN and DCQCN. Umbrella chart wiring NVIDIA GPU Operator, NVIDIA
+  Network Operator, SR-IOV Network Operator and Multus.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+keywords:
+  - gpu
+  - rdma
+  - roce
+  - rocev2
+  - pfc
+  - ecn
+  - dcqcn
+  - sriov
+  - multus
+  - nccl
+  - self-healing
+home: https://example.com/infra-act
+maintainers:
+  - name: infra-act
+    email: infra-act@example.com
+
+# These are pulled in as optional dependencies. Toggle each via values.yaml
+# (.Values.<name>.enabled). Run `helm dependency update helm/infra-act` to fetch.
+dependencies:
+  - name: gpu-operator
+    version: "v24.6.1"
+    repository: "https://helm.ngc.nvidia.com/nvidia"
+    condition: gpuOperator.enabled
+    alias: gpuOperator
+  - name: network-operator
+    version: "24.7.0"
+    repository: "https://helm.ngc.nvidia.com/nvidia"
+    condition: networkOperator.enabled
+    alias: networkOperator
+  - name: sriov-network-operator
+    version: "1.4.0"
+    repository: "https://github.com/k8snetworkplumbingwg/sriov-network-operator"
+    condition: sriovOperator.enabled
+    alias: sriovOperator

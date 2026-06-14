@@ -1,0 +1,143 @@
+{{- if .Values.selfHealing.enabled }}
+{{- $ns := include "infra-act.namespace" . }}
+{{- $sh := .Values.selfHealing }}
+# -----------------------------------------------------------------------------
+# Self-healing: ServiceAccount + RBAC, a health-probe DaemonSet, and a
+# remediation-controller Deployment. See docs/self-healing.md.
+# -----------------------------------------------------------------------------
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: infra-act-healer
+  namespace: {{ $ns }}
+  labels:
+    {{- include "infra-act.labels" . | nindent 4 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: infra-act-healer
+  labels:
+    {{- include "infra-act.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: ["nodes", "nodes/status"]
+    verbs: ["get", "list", "watch", "patch", "update"]
+  - apiGroups: [""]
+    resources: ["pods", "pods/eviction"]
+    verbs: ["get", "list", "watch", "delete", "create"]
+  - apiGroups: [""]
+    resources: ["events"]
+    verbs: ["create", "patch"]
+  - apiGroups: ["apps"]
+    resources: ["daemonsets"]
+    verbs: ["get", "list", "watch", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: infra-act-healer
+  labels:
+    {{- include "infra-act.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: infra-act-healer
+subjects:
+  - kind: ServiceAccount
+    name: infra-act-healer
+    namespace: {{ $ns }}
+---
+# Health probe — runs on each RoCE/GPU node, writes node conditions/labels.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: infra-act-health-probe
+  namespace: {{ $ns }}
+  labels:
+    {{- include "infra-act.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: infra-act
+      app.kubernetes.io/component: health-probe
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: infra-act
+        app.kubernetes.io/component: health-probe
+    spec:
+      serviceAccountName: infra-act-healer
+      hostNetwork: true
+      nodeSelector:
+        {{- toYaml .Values.hardware.nodeSelector | nindent 8 }}
+      tolerations:
+        - operator: Exists
+      containers:
+        - name: probe
+          image: {{ $sh.image }}
+          securityContext:
+            privileged: true
+          command: ["/bin/bash", "/opt/infra-act/health-probe.sh"]
+          env:
+            - name: NODE_NAME
+              valueFrom: { fieldRef: { fieldPath: spec.nodeName } }
+            - name: PROBE_INTERVAL
+              value: "{{ $sh.probe.intervalSeconds }}"
+            - name: PFC_PAUSE_PER_SEC_MAX
+              value: "{{ $sh.probe.thresholds.pfcPausePerSec }}"
+            - name: ECN_MARKED_RATIO_MAX
+              value: "{{ $sh.probe.thresholds.ecnMarkedRatio }}"
+            - name: MIN_BW_GBPS
+              value: "{{ $sh.probe.thresholds.minBandwidthGbps }}"
+          volumeMounts:
+            - { name: sys, mountPath: /sys }
+      volumes:
+        - name: sys
+          hostPath: { path: /sys }
+{{- if $sh.remediation.enabled }}
+---
+# Remediation controller — single replica, watches node conditions and acts.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: infra-act-remediation-controller
+  namespace: {{ $ns }}
+  labels:
+    {{- include "infra-act.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: infra-act
+      app.kubernetes.io/component: remediation-controller
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: infra-act
+        app.kubernetes.io/component: remediation-controller
+    spec:
+      serviceAccountName: infra-act-healer
+      containers:
+        - name: controller
+          image: {{ $sh.image }}
+          command: ["python3", "/opt/infra-act/remediation-controller.py"]
+          env:
+            - name: COOLDOWN_SECONDS
+              value: "{{ $sh.remediation.cooldownSeconds }}"
+            - name: MAX_UNAVAILABLE
+              value: "{{ $sh.remediation.maxUnavailable }}"
+            - name: STAGE_RESTART_DEVICE_PLUGIN
+              value: "{{ $sh.remediation.stages.restartDevicePlugin }}"
+            - name: STAGE_REAPPLY_ROCE_TUNING
+              value: "{{ $sh.remediation.stages.reapplyRoceTuning }}"
+            - name: STAGE_RESET_NIC
+              value: "{{ $sh.remediation.stages.resetNic }}"
+            - name: STAGE_CORDON
+              value: "{{ $sh.remediation.stages.cordon }}"
+            - name: STAGE_DRAIN
+              value: "{{ $sh.remediation.stages.drain }}"
+            - name: STAGE_FENCE
+              value: "{{ $sh.remediation.stages.fence }}"
+{{- end }}
+{{- end }}

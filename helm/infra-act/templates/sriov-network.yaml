@@ -1,0 +1,25 @@
+{{- if .Values.sriov.enabled }}
+# Creates a Multus-consumable NetworkAttachmentDefinition backed by the VFs above.
+# GPU pods reference it via the annotation:
+#   k8s.v1.cni.cncf.io/networks: {{ .Values.sriov.network.name }}
+apiVersion: sriovnetwork.openshift.io/v1
+kind: SriovNetwork
+metadata:
+  name: {{ .Values.sriov.network.name }}
+  namespace: sriov-network-operator
+  labels:
+    {{- include "infra-act.labels" . | nindent 4 }}
+spec:
+  resourceName: {{ .Values.sriov.resourceName }}
+  networkNamespace: {{ include "infra-act.namespace" . }}
+  ipam: |
+    {
+      "type": "{{ .Values.sriov.network.ipam.type }}",
+      "range": "{{ .Values.sriov.network.ipam.range }}",
+      "gateway": "{{ .Values.sriov.network.ipam.gateway }}"
+    }
+  # Match the RoCE traffic class so packets are tagged on egress from the pod.
+  vlanQoS: {{ .Values.roce.trafficClass.priority }}
+  spoofChk: "off"
+  trust: "on"
+{{- end }}

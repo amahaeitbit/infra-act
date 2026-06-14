@@ -1,0 +1,19 @@
+# Helm
+helm/infra-act/charts/
+helm/infra-act/Chart.lock
+*.tgz
+
+# Python
+__pycache__/
+*.pyc
+
+# Editor / OS
+.DS_Store
+*.swp
+.idea/
+.vscode/
+
+# Local overrides / secrets
+*.local.yaml
+*-values.local.yaml
+kubeconfig*
