@@ -1,0 +1,709 @@
+CIS-Aligned Secure Configuration & Hardening Policy
+
+**Document owner:** Information Security
+**Effective date:** TBD
+**Classification:** Internal — Policy
+**Review frequency:** At least annually and after major platform, benchmark, or risk changes
+**Scope:** Server hardware, switch and network hardware, Meraki switches, Microsoft Windows 11, Apple macOS, Microsoft Windows Server 2022, Microsoft Active Directory, Microsoft 365/Office 365, SaaS applications, Cisco Nexus switches, Palo Alto PA-5220 firewalls, wireless access points, and Cisco VoIP infrastructure.
+
+---
+
+## 0. Executive Summary
+
+Most security breaches are not the result of exotic, never-before-seen attacks. They are the result of **predictable misconfigurations** — a default password left unchanged, an exposed management interface, legacy authentication never disabled, or a firewall rule that was meant to be temporary. Secure configuration is therefore one of the highest-leverage, lowest-cost controls an organization can implement.
+
+This policy defines **how every covered system must be configured before it is trusted with production data or traffic**. It anchors those expectations to the **Center for Internet Security (CIS) Benchmarks** — globally recognized, consensus-developed configuration standards — and to the **CIS Critical Security Controls** where no product-specific benchmark exists.
+
+The policy is intentionally **principle-driven, not a checklist of registry keys**. It tells system owners *what secure looks like and why*, then points them to the authoritative CIS documents, build kits, and internal standards for the exact control IDs and values. This separation keeps the policy stable while the underlying technical baselines evolve.
+
+> **In one sentence:** Build it secure by default, prove it with evidence, keep it secure over time, and document every exception.
+
+---
+
+## 1. Purpose and Guiding Philosophy
+
+### 1.1 Purpose
+
+This policy establishes the **minimum secure configuration and hardening requirements** for covered enterprise systems. Its goals are to:
+
+- **Reduce attack surface** by removing unnecessary features, services, accounts, and protocols.
+- **Establish a known-good baseline** for every platform so that drift, tampering, and compromise become detectable.
+- **Align with recognized standards** (CIS Benchmarks and CIS Controls) so the organization can demonstrate due care to auditors, regulators, customers, and cyber-insurers.
+- **Make security repeatable** — every new server, endpoint, or network device starts from the same hardened state rather than an administrator's memory.
+
+This policy is **not a verbatim copy of CIS Benchmark content**. System owners must use the official CIS Benchmark documents, build kits, CIS-CAT (where applicable), and approved internal standards for exact control IDs, setting values, and implementation steps.
+
+### 1.2 Guiding Principles
+
+Every requirement in this policy descends from a small set of durable security principles. When a specific situation is not covered by a literal rule, apply the principle.
+
+| Principle | What it means in practice |
+| --- | --- |
+| **Secure by default** | Systems are hardened *before* production exposure, not after an incident. New = hardened. |
+| **Least privilege** | Every account, role, service, and network path gets the minimum access required — no more. |
+| **Defense in depth** | No single control is trusted alone; identity, network, host, and logging controls reinforce each other. |
+| **Reduce attack surface** | Disable, remove, or restrict anything not needed: protocols, ports, services, accounts, features. |
+| **Assume breach** | Design so that a single compromised credential or host does not cascade; log so you can detect and recover. |
+| **Verifiable, not aspirational** | If a control cannot be evidenced, it is not considered implemented. |
+| **Manage the lifecycle** | Security spans procurement → deployment → operation → change → decommission, not just go-live. |
+
+---
+
+## 2. Understanding CIS Benchmarks (Conceptual Primer)
+
+Because this policy is "CIS-aligned," every system owner should understand what that alignment actually means.
+
+### 2.1 What a CIS Benchmark is
+
+A **CIS Benchmark** is a freely published, vendor-neutral set of recommended security configurations for a specific product (for example, "CIS Microsoft Windows 11 Enterprise Benchmark"). Each benchmark is developed by a **global consensus community** of practitioners, vendors, and subject-matter experts, and is updated as products and threats change. Each recommendation typically includes a rationale, an impact statement, audit steps, and remediation steps — which is why the policy points owners to the source documents for exact values.
+
+### 2.2 Profile Levels: Level 1 vs Level 2
+
+CIS recommendations are grouped into **profiles** that balance security against operational friction:
+
+- **Level 1 — Essential hygiene.** Settings that meaningfully reduce risk while being *practical to deploy with minimal impact* on business function. This is the universal baseline in this policy.
+- **Level 2 — Defense in depth.** Stricter settings intended for **high-sensitivity or high-exposure environments**. They provide stronger protection but may reduce functionality or require more testing, so they are targeted (domain controllers, internet-facing systems, regulated data, privileged workstations).
+
+> **Why this matters:** Applying Level 2 everywhere can break legitimate workflows; applying only Level 1 to a domain controller under-protects the crown jewels. The profile model lets the organization apply *proportionate* hardening.
+
+### 2.3 STIG vs CIS
+
+Some benchmarks reference **STIG (Security Technical Implementation Guide)** alignment. STIGs are U.S. Department of Defense configuration standards. Where contracts or regulations demand STIG-based evidence, use the CIS-to-STIG mapped profile; otherwise the CIS profile is the default.
+
+### 2.4 Tooling and Artifacts
+
+- **CIS-CAT (Configuration Assessment Tool):** Scans a system and scores it against a benchmark, producing pass/fail evidence. Used heavily for Windows.
+- **CIS Build Kits:** Group Policy Objects and scripts that *apply* a benchmark, accelerating remediation.
+- **CIS Controls v8/v8.1:** A broader, prioritized set of 18 safeguard categories used where **no product-specific benchmark exists** (e.g., SaaS, hardware, AD identity governance).
+
+### 2.5 How "alignment" works in this policy
+
+```
+Does a product-specific CIS Benchmark exist?
+      │
+      ├── YES ──► Apply the matching benchmark (Level 1 baseline; Level 2 where required)
+      │           + internal standards for environment-specific values
+      │
+      └── NO  ──► Apply CIS Controls + vendor hardening guidance + this policy
+                  (a product-specific benchmark, if later published, takes precedence)
+```
+
+---
+
+## 3. Source Baselines
+
+The following baselines must be used when implementing or auditing this policy. Version numbers reflect the public CIS Benchmark list reviewed on **2026-06-10** and **must be revalidated during each policy review** — benchmark versions change as products and threats evolve.
+
+| Platform | Required baseline | Conceptual note |
+| --- | --- | --- |
+| Windows 11 | CIS Microsoft Windows 11 Enterprise Benchmark 5.0.1 for domain-managed workstations; Stand-alone Benchmark 5.0.0 for non-domain workstations. | Domain vs stand-alone changes which controls are enforceable centrally. |
+| Apple macOS | CIS Apple macOS Benchmark matching the installed major version — macOS 26 Tahoe 1.1.0, macOS 15 Sequoia 2.1.0, macOS 14 Sonoma 3.1.0, macOS 13 Ventura 4.0.0 — or the applicable cloud-tailored macOS benchmark for cloud-managed fleets. | Always match the **installed OS major version**; settings differ across releases. |
+| Windows Server 2022 | CIS Microsoft Windows Server 2022 Benchmark 5.0.0 (domain-joined); Stand-alone Benchmark 2.0.0 (non-domain). | Member-server vs domain-controller roles carry different control sets. |
+| Microsoft Active Directory | Applicable CIS Windows Server domain-controller recommendations for the OS version (e.g., Server 2022 Benchmark 5.0.0 for 2022 DCs). Apply CIS Controls for identity governance, privileged access, logging, and recovery where no ADDS-specific control exists. | AD is hardened both at the **OS** layer and the **directory governance** layer. |
+| Microsoft 365 / Office 365 | CIS Microsoft 365 Foundations Benchmark 7.0.0 for tenant controls; CIS Microsoft Intune for Office Benchmark 1.1.0 and CIS Microsoft Office Enterprise Benchmark 1.2.0 for client-app controls via Intune/Group Policy. | Cloud-tenant config and endpoint Office config are distinct control surfaces. |
+| SaaS Applications | CIS Controls, vendor hardening guidance, contractual security requirements, and this policy. Product-specific CIS Benchmarks take precedence where they exist. | Treat SaaS as an enterprise system you configure, not a black box you trust. |
+| Server Hardware | CIS Controls, vendor hardware hardening guidance, firmware advisories, and this policy (physical servers, blades, chassis, BMC/iDRAC/iLO, BIOS/UEFI, TPM, OOB management). | Hardening starts **below** the OS — at firmware and the management controller. |
+| Switch and Network Hardware | CIS Controls, vendor hardening guidance, firmware advisories, and this policy (switches, routers, firewalls, wireless, voice gateways, optics, console ports, OOB components). Product-specific benchmarks take precedence. | The physical and management plane is in scope, not just config. |
+| Cisco Nexus Switch | CIS Cisco NX-OS Benchmark 1.2.0. Use CIS NX-OS STIG alignment where regulations require STIG evidence. | |
+| Palo Alto PA-5220 Firewall | CIS Palo Alto Firewall Benchmark matching the installed PAN-OS major version — Firewall 11 Benchmark 1.2.0, Firewall 10 FINAL RELEASE 1.3.0, or Firewall 10 Benchmark 1.2.0. | Match the **PAN-OS major version** in production. |
+| Cisco Meraki Switch | No Meraki-switch-specific CIS Benchmark identified as of 2026-06-10. Apply this policy, CIS Controls, and vendor-supported Meraki settings. | Cloud-managed; hardening lives largely in the Dashboard. |
+| Wireless Access Point | CIS Cisco IOS XE 17.x Benchmark 2.2.1 or CIS Cisco IOS 17.x Benchmark 2.0.0 where the AP/controller runs those platforms; otherwise this policy + CIS Controls. | |
+| Cisco VoIP | CIS Cisco IOS XE 17.x 2.2.1 or IOS 17.x 2.0.0 for voice gateways/routers; for CUCM, Unity, phones, and collaboration services without a benchmark, this policy + CIS Controls + Cisco hardening guidance. | |
+
+---
+
+## 4. Compliance Levels and Risk-Based Remediation
+
+### 4.1 Baseline expectation
+
+All covered systems must meet **CIS Level 1-equivalent controls** unless an approved exception exists. **Level 2-equivalent controls** must be implemented for the organization's highest-value or highest-exposure assets:
+
+- Internet-facing systems
+- Privileged access systems (jump hosts, PAWs, PAM)
+- Domain controllers
+- Systems processing regulated data
+- Network core infrastructure
+- Systems classified as high impact
+
+**New systems must be hardened before production release.** A system that has never met the baseline is treated as non-compliant from day one.
+
+### 4.2 Risk-based remediation timelines
+
+Existing systems are remediated on a clock that reflects **how much risk the gap creates**, not how convenient it is to fix. The most dangerous failure — an exposed management interface or critical misconfiguration — is the most urgent because it is the most likely to be exploited.
+
+| Severity | Why it matters | Remediation target |
+| --- | --- | --- |
+| Critical misconfiguration or exposed management interface | Directly reachable, high-impact attack path | **7 calendar days** |
+| High-risk benchmark failure | Materially weakens a key control | **30 calendar days** |
+| Medium-risk benchmark failure | Meaningful but bounded weakness | **60 calendar days** |
+| Low-risk benchmark failure | Hardening / hygiene gap | **90 calendar days** or next approved maintenance window |
+
+---
+
+## 5. Exceptions
+
+No standard fits every system perfectly. Exceptions are a **governed pressure-release valve**, not a loophole. An exception is only valid with all of the following:
+
+- **Documented business justification** — why the control cannot be met.
+- **Compensating controls** — what reduces the risk in the meantime.
+- **Risk owner approval** — an accountable individual accepts the residual risk.
+- **An expiration date not exceeding 180 days** unless approved by the CISO or equivalent authority.
+
+Exceptions must be **reviewed before expiration** and **re-evaluated after any relevant security incident**. An expired, undocumented deviation is a finding, not an exception.
+
+---
+
+## 6. Universal Security Requirements
+
+These controls apply to **every covered system**. They represent the shared security "floor" beneath the platform-specific sections that follow. Think of Section 6 as the horizontal controls and Sections 7–19 as their vertical, platform-specific expression.
+
+### 6.1 Asset Inventory — *You cannot protect what you do not know you have*
+
+An accurate inventory is the foundation of every other control: patching, monitoring, incident response, and decommissioning all assume you know what exists.
+
+All covered assets must be recorded in the approved asset inventory with **owner, business function, location, management IP or hostname, production status, OS or firmware version, support status, and criticality**.
+
+Unauthorized or unknown devices must not be connected to production networks. Network teams must maintain an inventory of switch stacks, wireless controllers, access points, voice gateways, CUCM nodes, and cloud-managed Meraki organizations and networks.
+
+### 6.2 Administrative Access — *Protect the keys to the kingdom*
+
+Administrative access is the highest-value target for an attacker; one compromised admin credential can undo every other control. The objective is **named accountability, strong authentication, and minimal standing power**.
+
+- Administrative access must use **unique named accounts**. Shared administrative accounts are prohibited except for approved emergency **break-glass** accounts.
+- Administrative authentication must use **centralized identity** where supported (Active Directory, Entra ID, SAML SSO, RADIUS, TACACS+, or an approved IdP).
+- **MFA is required** for all administrative access to management consoles, cloud dashboards, VPN, jump hosts, privileged access workstations, remote administration, and collaboration admin portals.
+- Administrative privileges must follow **least privilege and RBAC**. Local administrator accounts must be limited, monitored, and protected with a managed password solution such as Windows LAPS or an approved vault.
+
+### 6.3 User and Administrator Account Governance — *Every identity has an owner, a purpose, and a lifecycle*
+
+Identity is the new perimeter. Accounts that outlive their purpose — orphaned, dormant, over-privileged, or shared — are among the most common footholds in real breaches. Every account must be **traceable to an approved request, a business owner, and an access justification**, and must be governed from creation through deletion.
+
+**Minimum requirements:**
+
+- Standard user accounts must be uniquely assigned to one individual and must not be shared.
+- User accounts must be provisioned with least privilege based on job role, business need, and approved access groups.
+- Administrative accounts must be **separate** from standard user accounts. Administrators must use standard accounts for email, web browsing, collaboration, and normal business activity. *(This prevents a phished browser session from directly compromising admin rights.)*
+- Privileged access to servers, network devices, firewalls, wireless controllers, cloud dashboards, Microsoft 365, endpoint management platforms, VoIP systems, and security tools must require **MFA** where technically supported.
+- Privileged access must be granted through approved groups, roles, TACACS+, RADIUS, SAML, Entra ID, PIM, or an approved PAM platform where supported.
+- **Standing administrator access must be minimized.** Just-in-time or time-bound privileged access must be used where supported and operationally feasible. *(Reduces the window in which a credential is useful to an attacker.)*
+- Local administrator accounts on endpoints and servers must be restricted, monitored, and managed through Windows LAPS, MDM, endpoint management, or an approved password vault.
+- Local device accounts on network devices, firewalls, wireless systems, and VoIP infrastructure must be limited to approved emergency fallback accounts and must not be used for routine administration.
+- **Break-glass accounts** must be documented, cloud-only or locally available where appropriate, excluded only from controls that could prevent emergency access, protected with strong credentials, monitored, and tested at least quarterly.
+- Service accounts, automation accounts, API users, application identities, OAuth apps, and API keys must have **named owners, documented purpose, least privilege, approved secret storage, rotation requirements, and review dates**.
+- Default vendor accounts and passwords must be changed or disabled before production use.
+- Orphaned, dormant, transferred, or terminated-user accounts must be disabled or removed per the approved identity lifecycle standard.
+- Accounts with no successful login for 90 days must be reviewed and disabled unless a documented business need exists.
+- Privileged group membership and administrator roles (network, firewall, Microsoft 365, Meraki Dashboard, VoIP) must be reviewed at least quarterly.
+- Contractor, vendor, and third-party accounts must have an assigned internal sponsor, expiration date, MFA, least privilege, and activity monitoring.
+- Generic accounts are prohibited unless approved for a specific technical limitation; approved generic accounts require an owner, documented purpose, compensating controls, password vaulting, and monitored use.
+- Authentication failures, privileged logons, privilege changes, account lockouts, new account creation, disabled-account use, service-account changes, and administrative command activity must be **logged centrally** where supported.
+- Password, passphrase, certificate, token, SSH key, and API key controls must follow the approved credential management standard.
+
+### 6.4 Management Plane Protection — *Never expose the controls of a system to the open internet*
+
+The "management plane" is how a device is administered. If an attacker reaches it, they don't need to defeat the system — they can simply *operate* it. Management access must be **narrow, encrypted, and authenticated**.
+
+- Management interfaces must be reachable **only** from approved management networks, jump hosts, privileged access workstations, VPNs, or out-of-band management networks.
+- Internet-exposed management interfaces are **prohibited** unless explicitly approved by the CISO and protected by MFA, IP restrictions, logging, and a documented business need.
+- Cleartext/legacy administrative protocols — **Telnet, HTTP management, FTP, TFTP for administration, SNMPv1, SNMPv2c, insecure ciphers** — must be disabled unless an approved exception exists. Use **SSHv2, HTTPS/TLS, SNMPv3, SFTP, SCP**, and vendor-supported secure APIs.
+- Administrative sessions must have an inactivity timeout. Login banners must state that access is restricted to authorized users and may be monitored.
+
+### 6.5 Time, Logging, and Monitoring — *If it isn't logged, it didn't happen (and can't be investigated)*
+
+Logging turns an opaque system into an auditable one. Synchronized time is what makes logs from different systems *correlatable* during an investigation — without it, you cannot reconstruct an attack timeline.
+
+- All covered systems must synchronize time with **approved internal NTP sources**; logs must use consistent timestamps and time zones.
+- Authentication events, privilege changes, configuration changes, software/firmware changes, system errors, security policy violations, interface state changes, and audit failures must be logged centrally to the approved **SIEM** where technically supported.
+- Security logs must be retained for **at least 1 year** unless a stricter legal, regulatory, contractual, or cyber-insurance requirement applies. **At least 90 days** must be readily searchable.
+
+### 6.6 Vulnerability and Patch Management — *Run supported software, and close known holes fast*
+
+Attackers weaponize disclosed vulnerabilities quickly; unsupported software receives no fixes at all. The control is twofold: **stay supported** and **patch on a risk-based clock**.
+
+- Covered systems must run **supported** operating systems, firmware, and software. End-of-support systems are prohibited in production unless an approved risk exception and isolation plan exist.
+- Security updates must be assessed **at least monthly**. **Critical** updates must be deployed within **14 calendar days** unless a shorter emergency timeline is issued. High-risk network/identity updates are prioritized.
+- Firmware and software images must come from trusted vendor sources, with hashes/signatures validated where supported.
+
+### 6.7 Configuration Management — *Change is controlled, captured, and reversible*
+
+A hardened baseline only stays hardened if changes are governed. Change control prevents silent drift; backups make recovery and rollback possible; drift review detects both mistakes and tampering.
+
+- Production configuration changes must follow approved change management; emergency changes are documented after implementation.
+- Configuration backups must be captured after approved changes and **at least monthly** for network/voice infrastructure, and must be access-controlled, encrypted at rest where supported, and protected from unauthorized modification.
+- Baseline configuration **drift** must be reviewed at least quarterly; unauthorized changes must be investigated.
+
+### 6.8 Cryptography — *Strong, current crypto; no legacy weak protocols*
+
+Weak or obsolete cryptography gives a false sense of protection. The goal is **modern TLS, trusted certificates, and the elimination of broken algorithms**.
+
+- **TLS 1.2 or higher** must be used for administrative web interfaces and APIs where supported. Weak protocols/ciphers — SSL, TLS 1.0/1.1, RC4, DES, 3DES, null and export-grade ciphers — must be disabled where supported.
+- Certificates must be issued by an approved internal or external certificate authority. Self-signed certificates must be replaced unless vendor limitations require documented exception handling.
+
+---
+
+## 7. Windows 11 Workstation Requirements
+
+**Why this matters:** Endpoints are where users meet attackers — phishing, malicious documents, and drive-by downloads land here first. A hardened, managed, encrypted endpoint contains that initial compromise and denies an attacker the local privileges they need to spread.
+
+Windows 11 systems must be managed by approved endpoint tooling (Group Policy, Intune, configuration management, or endpoint security management).
+
+**Minimum requirements:**
+
+- Apply the approved **CIS Windows 11 Level 1** baseline before production use.
+- Use **Level 2** settings for privileged access workstations, high-risk users, regulated environments, and systems with administrative tooling.
+- Enable Microsoft Defender Antivirus or approved **EDR** with real-time protection, cloud protection where permitted, tamper protection, and automatic signature updates.
+- Enable the **host firewall** for domain, private, and public profiles; inbound rules deny-by-default unless explicitly approved.
+- Enable **BitLocker** full-disk encryption with TPM protection; escrow recovery keys to an approved directory or KMS. *(Protects data if the device is lost or stolen.)*
+- Enable **Secure Boot** and **TPM 2.0** where hardware supports it.
+- Enable Windows Update or enterprise patch management with defined update rings.
+- **Disable legacy/insecure features:** SMBv1, legacy guest access, anonymous enumeration, weak LAN Manager authentication.
+- Restrict local administrator membership; manage local admin passwords with **LAPS** or approved tooling.
+- Enforce account lockout, screen lock, password/passwordless authentication policy, and protection against credential reuse per the approved identity standard.
+- Enable auditing for logon, account management, privilege use, policy change, process creation, PowerShell activity, and security-relevant system events.
+- Enable **PowerShell script block logging and module logging** where feasible. *(PowerShell is a favorite attacker tool; logging it provides critical visibility.)*
+- Restrict removable storage, macros, unsigned scripts, and untrusted executables per data classification and endpoint risk.
+- Use **application control** (Microsoft Defender Application Control, AppLocker, or approved controls) for privileged and high-risk endpoints.
+- Disable or remove unnecessary local services, consumer features, and optional components.
+
+---
+
+## 8. Apple macOS Endpoint Requirements
+
+**Why this matters:** macOS is increasingly common among developers, executives, and finance users — exactly the high-value targets attackers want. Mac-specific protections (FileVault, Gatekeeper, SIP, TCC) are powerful but must be *enforced via MDM*, not left to the user.
+
+macOS endpoints must be managed by approved MDM, endpoint security, and inventory tooling. User-owned or unmanaged macOS devices must not access production resources unless explicitly allowed by the approved BYOD or conditional access standard.
+
+**Minimum requirements:**
+
+- Apply the approved **CIS Apple macOS Level 1** baseline matching the installed major version before production use.
+- Use **Level 2** settings for privileged users, developers, administrators, finance users, regulated environments, and systems with sensitive-data access.
+- Enroll corporate Macs through **Automated Device Enrollment** or an approved supervised enrollment where supported.
+- Require approved **MDM configuration profiles** for security, privacy, passcode, software update, certificate, Wi-Fi, VPN, and compliance settings.
+- Keep macOS on a vendor-supported release and remediate critical Apple updates per this policy.
+- Enable **FileVault** full-disk encryption; escrow recovery keys to approved MDM/directory/KMS.
+- Enforce screen lock, password or platform SSO policy, account lockout where supported, and strong authentication.
+- Restrict local administrator rights — justified, time-bound where feasible, reviewed at least quarterly.
+- Disable the **guest account, automatic login**, and unnecessary sharing services (Screen Sharing, Remote Login, Remote Management, File Sharing, Content Caching, Bluetooth Sharing, Internet Sharing) unless approved.
+- Restrict SSH, Apple Remote Desktop, and other remote administration to approved management networks and named accounts when required.
+- Enable the macOS application firewall and stealth mode where feasible.
+- Keep **Gatekeeper, XProtect, MRT, System Integrity Protection (SIP), Secure Boot, and signed system volume** protections enabled where supported. *(These are Apple's built-in defenses against unsigned/malicious code.)*
+- Require approved EDR/antivirus with real-time monitoring and centralized alerting.
+- Control installation of unapproved software, browser extensions, kernel/system extensions, launch agents/daemons, and developer tools per endpoint risk.
+- Use approved **PPPC/TCC** profiles for privacy-sensitive permissions (full disk access, screen recording, accessibility, camera, microphone, location).
+- Restrict iCloud, AirDrop, Handoff, external storage, removable media, and personal cloud sync per the data classification standard.
+- Enable audit logging and forward security-relevant events to the approved log platform where supported.
+- Protect local certificates, SSH keys, tokens, and developer credentials with approved keychain/MDM/secrets controls.
+- Require approved backup and data protection controls for systems storing business data locally.
+
+---
+
+## 9. Windows Server 2022 Requirements
+
+**Why this matters:** Servers concentrate value — applications, databases, and the identity fabric itself. They are also long-lived, which means hardening decisions compound over years. The objective is a **minimal, monitored, least-privilege server** built from a known image.
+
+Windows Server 2022 systems must be deployed from an approved hardened image/baseline and managed through approved server tooling.
+
+**Minimum requirements:**
+
+- Apply the approved **CIS Windows Server 2022 Level 1** baseline before production use.
+- Use **Level 2** for domain controllers, internet-facing servers, jump hosts, bastions, certificate authorities, security tooling, and servers processing regulated data.
+- Install **only required** roles, features, services, and management tools. *(Every unused role is unmanaged attack surface.)*
+- Use **Server Core** where application and operational requirements allow.
+- Enable Microsoft Defender Antivirus or approved server **EDR** with tamper protection and centralized alerting.
+- Enable Windows Firewall for all profiles; restrict inbound management traffic to approved subnets and jump hosts.
+- Disable SMBv1, legacy authentication, anonymous enumeration, weak cryptographic protocols, and unnecessary file-sharing services.
+- Require **SMB signing** where feasible and encryption for sensitive administrative or data flows where supported.
+- Restrict **RDP** to approved management sources, require Network Level Authentication, and use MFA via a jump host, PAM solution, or remote access gateway.
+- Protect local administrator credentials with **Windows LAPS** or approved vaulting.
+- Use managed service accounts (MSA/gMSA) or approved vaulting for service identities where feasible.
+- Enforce least privilege for local groups, service accounts, scheduled tasks, and administrative roles.
+- Enable advanced audit policy for authentication, authorization, directory-service changes, object access where required, policy changes, process creation, and system events.
+- Forward security, system, application, PowerShell, Defender, and directory-service logs to the approved log platform.
+- Maintain tested backups for system state, critical applications, and configuration data.
+
+**Additional domain controller requirements:** *(DCs are the identity core — compromise here is total compromise.)*
+
+- Domain controllers must **not** host non-directory workloads.
+- Domain controllers must **not** have direct internet browsing or email access.
+- Domain administration must use **tiered administrative accounts** and privileged access workstations.
+- SYSVOL, Group Policy, DNS, AD replication, privileged group membership, and authentication anomalies must be monitored.
+- Directory backups must be protected against ransomware and unauthorized deletion.
+
+---
+
+## 10. Microsoft Active Directory Requirements
+
+**Why this matters:** Active Directory is the **single most consequential system** most organizations operate. It authenticates and authorizes nearly everything, and adversaries treat "owning AD" as the endgame (golden tickets, DCSync, privilege escalation). AD is therefore hardened at two layers: the **operating system** (Section 9) and **directory governance** (this section).
+
+AD Domain Services must be secured as a critical identity infrastructure platform. Forests, domains, domain controllers, DNS, Group Policy, trusts, privileged groups, and directory-integrated services must be governed by Information Security and Infrastructure leadership.
+
+**Minimum requirements:**
+
+- Maintain an inventory of AD forests, domains, domain controllers, sites, trusts, FSMO role holders, DNS zones, privileged groups, service accounts, gMSAs, and directory-integrated applications.
+- Domain controllers must run supported Windows Server versions and be hardened with the applicable CIS Windows Server **domain controller** baseline.
+- Domain controllers must be **dedicated** to directory services, DNS, and approved identity services. General application, file, print, web-browsing, and email workloads are prohibited.
+- Domain controllers must sit in secured network segments with restricted management access from approved PAWs, jump hosts, and admin networks.
+- Domain administration must follow a **tiered administration model** separating domain, server, workstation, application, and cloud administrative duties. *(Tiering prevents a compromised workstation admin from reaching the domain tier.)*
+- **Privileged groups** — Domain Admins, Enterprise Admins, Schema Admins, Account Operators, Backup Operators, Server Operators, Group Policy Creator Owners, DNS Admins, and equivalents — must be **empty or limited** to approved named accounts with documented justification.
+- Privileged AD access must require **MFA** via a PAW, jump host, PAM platform, or equivalent compensating control where direct MFA is unsupported.
+- Administrative accounts must be separate from standard user accounts and must not be used for email, web browsing, or daily productivity.
+- Privileged group membership must be reviewed at least quarterly and after role changes, incidents, mergers, acquisitions, or major directory changes.
+- Service accounts must have named owners, documented purpose, least privilege, password/key rotation, and review dates; use **gMSAs** where supported.
+- **Kerberos delegation** (constrained, unconstrained), service principal names, and privileged service accounts must be reviewed at least quarterly. *(Unconstrained delegation is a classic escalation path.)*
+- Legacy/weak configurations — **NTLMv1, LM hashes, anonymous enumeration, SMBv1, weak LDAP signing/channel binding** — must be disabled or remediated unless an approved exception exists.
+- **LDAP signing and channel binding** must be enabled where supported and compatible with dependent systems.
+- Privileged accounts must be protected from delegation and marked as sensitive where appropriate.
+- Default domain and domain controller policies must be protected from unauthorized modification; security settings managed through approved Group Policy change control.
+- GPOs must have documented owners, purpose, scope, change history, and periodic review; unlinked, disabled, duplicate, or obsolete GPOs reviewed and removed.
+- SYSVOL permissions, logon/startup scripts, and Group Policy preferences must be reviewed for excessive permissions and stored credentials.
+- AD-integrated DNS zones must restrict updates to approved secure dynamic updates; DNS admin rights limited and reviewed.
+- Forest, external, shortcut, and federation **trusts** must have documented justification, owner, direction, transitivity, selective authentication, SID filtering, and review dates.
+- **AD Certificate Services**, if deployed, must be hardened separately and reviewed for certificate template abuse, enrollment-agent misuse, weak issuance policies, and excessive permissions.
+- Authentication, account management, directory-service changes, replication, DNS changes, privileged group changes, GPO changes, service-account changes, and DC security events must be forwarded to the approved SIEM.
+- AD replication health, backup status, secure channel health, time sync, FSMO availability, and DC patch status must be monitored.
+- Directory backups must include **system state**, be protected from ransomware/deletion, and be tested at least annually via an approved recovery exercise.
+- AD incident response procedures must cover account compromise, privilege escalation, DC compromise, golden-ticket risk, trust compromise, and **forest recovery**.
+
+---
+
+## 11. Cisco Nexus Switch Requirements
+
+**Why this matters:** Switches are the connective tissue of the data center. Control of a switch means control of segmentation, traffic visibility, and potential man-in-the-middle positioning. Hardening focuses on the **management/control plane** and on **Layer-2 integrity protections**.
+
+Cisco Nexus switches must be hardened per the CIS Cisco NX-OS Benchmark and approved internal network standards.
+
+**Minimum requirements:**
+
+- Use centralized **AAA** (TACACS+ or RADIUS) with local fallback only for approved emergency accounts.
+- Enforce RBAC and least privilege for network administrators.
+- Disable Telnet, insecure HTTP management, unused management services, and unnecessary features.
+- Use **SSHv2 and HTTPS** with approved certificates for management.
+- Place management interfaces in a dedicated **management VRF** or network segment.
+- Restrict management access with ACLs to approved sources.
+- Use **SNMPv3 only**; disable SNMPv1/v2c unless an approved exception exists.
+- Configure NTP to approved internal sources with authentication where supported.
+- Send logs (authentication, command accounting, configuration change, interface, system) to approved syslog/SIEM collectors.
+- Configure **command accounting** where supported. *(Creates an audit trail of who changed what.)*
+- Protect the control plane with **CoPP** (control-plane policing) or equivalent.
+- Disable unused interfaces or place them in an unused, non-routed VLAN.
+- Restrict trunk ports to approved VLANs; avoid default VLANs for production traffic.
+- Apply **Layer-2 protections** — spanning-tree safeguards, storm control, DHCP snooping, dynamic ARP inspection, IP source guard, port security — where supported and appropriate. *(These defend against spoofing, rogue DHCP, and ARP poisoning.)*
+- Maintain secure boot image and firmware lifecycle controls; run only supported NX-OS versions approved by Network Engineering and Information Security.
+- Back up running and startup configurations after approved changes.
+
+---
+
+## 12. Cisco Meraki Switch Requirements
+
+**Why this matters:** Meraki is **cloud-managed**, so the security boundary shifts to the Meraki Dashboard and its API. Compromise of a Dashboard admin or an API key can reconfigure the entire fleet remotely — so identity and API hygiene are as important as switch settings.
+
+Meraki switches must be secured using Meraki Dashboard organization controls, network segmentation, and switch-level protections aligned to CIS network-device principles.
+
+**Minimum requirements:**
+
+- Require **SSO/SAML** for Dashboard administration where supported.
+- Require **MFA** for all Dashboard administrators.
+- Use role-based Dashboard permissions; limit organization-wide administrator rights.
+- Restrict Dashboard access by source IP where supported.
+- Protect **Meraki API keys as secrets** — assigned to named users or approved service accounts, scoped to least privilege where supported, rotated after staff changes or suspected exposure, and stored only in approved secret-management systems.
+- Enable and review Dashboard change logs and security alerts.
+- Keep switch firmware on an approved stable release train; remediate critical firmware issues per this policy.
+- Use dedicated management VLANs and restrict management traffic.
+- Disable unused switch ports or assign them to an isolated unused VLAN.
+- Use **802.1X** for user/device access where feasible; use MAB only as an approved fallback for devices that cannot support 802.1X.
+- Configure port isolation, allowed VLAN lists, native VLAN restrictions, DHCP/ARP protections, storm control, BPDU guard, root guard, and loop protection where supported.
+- Avoid default VLANs for production traffic.
+- Separate user, server, voice, wireless, guest, IoT, printer, and management networks per approved segmentation standards.
+- Send network events to the approved log platform where supported.
+
+---
+
+## 13. Wireless Access Point Requirements
+
+**Why this matters:** Wireless extends the corporate network into the air, where it can be reached without physical access. Weak Wi-Fi authentication or flat guest/IoT networks turn the parking lot into an attack surface. The objectives are **strong enterprise authentication and strict segmentation**.
+
+Wireless infrastructure must use approved enterprise wireless architecture and security standards. Consumer-grade or unmanaged access points are prohibited on production networks.
+
+**Minimum requirements:**
+
+- Use **WPA3-Enterprise with 802.1X/EAP-TLS** for corporate wireless where clients support it; WPA2-Enterprise where WPA3 is not fully supported.
+- **Shared PSKs are prohibited** for corporate user access unless approved for a narrow operational need; PSKs must be unique, strong, rotated, and limited to dedicated networks.
+- **Guest wireless** must be segmented from internal networks and routed through approved guest internet controls.
+- **IoT/operational** wireless networks must be segmented from corporate user and server networks. *(Limits blast radius from inherently weak IoT devices.)*
+- Disable **WEP, WPA, TKIP, WPS**, open corporate SSIDs, and insecure legacy authentication.
+- Enable **protected management frames** where supported and client-compatible.
+- Use approved RADIUS servers and certificates for enterprise authentication.
+- Restrict AP management access to approved management networks.
+- Change default credentials; disable unnecessary local administration paths.
+- Maintain supported firmware; remediate critical firmware issues per this policy.
+- Enable **rogue AP detection**, containment workflows, or wireless intrusion monitoring where supported and legally permitted.
+- Limit SSID count to business-required networks.
+- Apply power, channel, and band configuration per wireless engineering standards.
+- Log authentication failures, rogue detections, configuration changes, firmware changes, and controller/cloud-dashboard administrative events.
+
+---
+
+## 14. Cisco VoIP Requirements
+
+**Why this matters:** Voice systems carry sensitive conversations and are a direct path to **financial loss via toll fraud**. They also have a unique constraint: **emergency calling must never be broken by security**. Hardening balances confidentiality (encryption), segmentation, and fraud prevention against life-safety availability.
+
+Cisco VoIP infrastructure includes IP phones, voice VLANs, voice gateways, SIP trunks, CUCM, Unity Connection, Expressway, contact-center components, and related collaboration services.
+
+**Minimum requirements:**
+
+- Segment voice traffic using dedicated **voice VLANs** or equivalent segmentation.
+- Restrict voice management interfaces to approved management networks.
+- Use centralized authentication, RBAC, and MFA for collaboration administration where supported.
+- Use approved certificates for CUCM, voice gateways, Expressway, SIP trunks, and phone services where supported.
+- Encrypt signaling and media with **TLS and SRTP** where supported, especially for executive, regulated, contact-center, remote, and high-risk communications.
+- Restrict SIP trunks, H.323/MGCP gateways, and voice peering to approved IP addresses and carriers.
+- Implement **toll-fraud controls** — call-class restrictions, international dialing restrictions, after-hours rules, forced authorization codes where appropriate, and alerting for anomalous call patterns.
+- Disable unused phone services, phone web access, auxiliary services, and unauthenticated management functions unless required and approved.
+- Keep phone firmware, CUCM, voice gateways, Expressway, and collaboration software on supported versions.
+- Protect TFTP, DHCP options, phone provisioning, and configuration files from unauthorized access.
+- Use 802.1X, MAB, or switchport controls for phone access where feasible.
+- Separate PC data traffic from voice traffic; restrict voice-VLAN misuse.
+- Log administrative activity, call-routing changes, trunk changes, authentication events, failed registrations, and call detail records needed for security monitoring.
+- Protect voicemail administration and user voicemail PIN policies from default, weak, or reused credentials.
+
+> **Life-safety override:** Emergency calling availability must not be weakened by security controls. When a control conflicts with emergency calling, the system owner must document the risk decision and compensating controls.
+
+---
+
+## 15. Palo Alto PA-5220 Firewall Requirements
+
+**Why this matters:** The firewall is the enforced boundary between trust zones and the internet. Its **rule base is policy made executable** — and overly broad, stale, or shadowed rules silently erode segmentation. Hardening covers both the device (management, logging, crypto) and the **quality and governance of the rule base**.
+
+Palo Alto PA-5220 firewalls must be hardened per the applicable CIS Palo Alto Firewall Benchmark for the installed PAN-OS major version and approved internal firewall standards.
+
+**Minimum requirements:**
+
+- Run a supported **PAN-OS** version approved by Network Security; remediate critical PAN-OS advisories per this policy.
+- Manage the firewall through **Panorama** or an approved centralized platform where available.
+- Restrict management interface access to approved management networks, jump hosts, or PAWs.
+- Require named administrator accounts, RBAC, and **MFA** for administrative access where supported.
+- Disable or restrict local administrative accounts except approved emergency access.
+- Use HTTPS/TLS and SSHv2 for management; disable Telnet, HTTP management, weak TLS versions, weak ciphers, and unnecessary services.
+- Replace default/self-signed certificates with certificates from an approved CA where supported.
+- Configure login banners, administrative session timeouts, failed-login protections, and account lockout controls.
+- Send system, configuration, threat, traffic, URL-filtering, data-filtering, authentication, HIP, GlobalProtect, and decryption logs to the approved log platform/SIEM.
+- Synchronize time with approved internal NTP sources.
+- Use **security zones, address/service groups, and application-based policies** to enforce least privilege.
+- **Deny inter-zone traffic by default** unless explicitly allowed by documented business need.
+- Avoid broad **`any-any`** source, destination, service, or application rules unless explicitly approved and time-bound. *(Any-any rules are the most common way segmentation quietly fails.)*
+- Use App-ID, User-ID, threat prevention, anti-spyware, vulnerability protection, URL filtering, file blocking, WildFire analysis, and DNS security profiles where licensed and appropriate.
+- Apply security profiles to internet-bound, inbound, partner, VPN, and high-risk lateral traffic unless an approved exception exists.
+- Enable logging at session end for security policies, and at session start where troubleshooting/high-risk visibility requires.
+- Review unused, shadowed, expired, overly broad, and disabled rules **at least quarterly**.
+- Require documented owners, business justification, change-ticket references, and review dates for firewall rules.
+- Restrict administrative APIs and API keys to approved service accounts, source networks, and least-privilege roles.
+- Configure **HA** securely where used — protected HA links, monitored failover state, tested failover.
+- Back up firewall and Panorama configurations after approved changes and at least monthly.
+- Review **GlobalProtect** portals, gateways, authentication/certificate profiles, split-tunnel rules, and HIP checks at least quarterly where used.
+- Use **decryption** policies for approved inspection use cases where legally permitted and feasible; document and review decryption exceptions.
+
+---
+
+## 16. Microsoft 365 / Office 365 Requirements
+
+**Why this matters:** M365 is, for many organizations, where the business actually lives — email, files, identity, and collaboration. It is internet-facing by design, so **identity controls (MFA, Conditional Access) are the primary perimeter**, and tenant-level misconfiguration is exploitable from anywhere on earth.
+
+Microsoft 365/Office 365 tenants must be hardened per the CIS Microsoft 365 Foundations Benchmark and approved internal cloud security standards. This applies to Entra ID, Exchange Online, SharePoint Online, OneDrive, Teams, admin portals, Defender services, Purview, and Office client-app settings managed via Intune/Group Policy.
+
+**Minimum requirements:**
+
+- Maintain a current inventory of tenants, verified domains, workloads, administrators, emergency accounts, service accounts, applications, and privileged roles.
+- Require **MFA for all users** and **phishing-resistant MFA** for administrators, privileged users, high-risk users, and break-glass account monitoring where supported.
+- Use **Conditional Access** to enforce device compliance, location/risk restrictions, session controls, and stronger authentication for sensitive workloads.
+- **Disable legacy authentication** and block basic authentication for Exchange Online, SharePoint Online, and other services where supported. *(Legacy auth bypasses MFA — a top cause of account takeover.)*
+- Use least privilege for admin roles; assign to named accounts, review at least quarterly, and protect with **PIM** where licensed.
+- Maintain at least **two emergency access accounts** — cloud-only, excluded only from policies that could lock out the tenant, strongly protected, monitored, and tested at least quarterly.
+- Restrict **user consent** to applications; admin consent requires review of publisher, permissions, data access, and business justification.
+- Review enterprise applications, app registrations, service principals, OAuth permissions, secrets, and certificates at least quarterly.
+- Enable **unified audit logging**; retain M365 audit logs per the organizational retention standard.
+- Send M365 audit, identity, email-security, endpoint, Defender, Purview, and administrative logs to the approved SIEM where licensed and supported.
+- Configure alerting for privileged role changes, risky users, impossible travel, mailbox-rule abuse, OAuth consent grants, external forwarding, data exfiltration, and suspicious admin activity.
+- Configure Exchange Online anti-phishing, anti-spam, anti-malware, Safe Attachments, Safe Links, spoof intelligence, and impersonation protection where licensed.
+- Configure **SPF, DKIM, and DMARC** for all accepted domains; move DMARC toward enforcement after monitoring. *(Email authentication defends your domain from spoofing.)*
+- **Disable automatic external email forwarding** unless explicitly approved and monitored. *(A common data-exfiltration channel after account compromise.)*
+- Enable mailbox auditing for users, shared mailboxes, and administrators where supported.
+- Restrict SharePoint Online/OneDrive external sharing per data classification, business need, and approved domain controls.
+- Require sensitivity labels, retention labels, DLP policies, or equivalent controls for regulated and sensitive data.
+- Restrict anonymous sharing links, unmanaged-device downloads, sync from unmanaged devices, and external guest access per approved collaboration standards.
+- Configure Teams external/guest access, meeting policies, recording/transcription, app permissions, and federation per business need and data classification.
+- Govern Microsoft 365 Groups, Teams creation, guest lifecycle, inactive teams, shared channels, and external collaboration through approved ownership and review.
+- Restrict Office macros from the internet, unsigned macros, untrusted add-ins, and active content per endpoint/productivity security standards.
+- Manage Office client security settings through Intune/Group Policy for Windows and macOS.
+- Protect privileged and sensitive mailboxes with stricter access, forwarding, delegation, and audit controls.
+- Review **Secure Score**, CIS assessment results, tenant configuration drift, and high-risk exceptions at least quarterly.
+- Maintain documented backup, retention, eDiscovery, legal hold, and incident response procedures for M365 data.
+
+---
+
+## 17. SaaS Application Requirements
+
+**Why this matters:** SaaS moves company data outside the corporate network and into a vendor's control plane. The organization can no longer rely on its own firewalls — instead, **configuration, identity, and vendor governance** become the controls. Shadow SaaS and unmanaged integrations are a growing breach vector.
+
+SaaS applications must be governed as enterprise information systems. This applies to business-approved cloud applications used to store, process, transmit, integrate with, or administer company data — finance, HR, CRM, ticketing, development, collaboration, security, identity, marketing, file-sharing, and operational platforms.
+
+**Minimum requirements:**
+
+- Maintain an approved inventory with business owner, technical owner, vendor, data classification, user population, authentication method, administrator list, integrations, renewal date, and risk rating.
+- New SaaS applications must complete security, privacy, legal, procurement, and data-protection review before production use or purchase where required by the vendor risk process.
+- Use **SSO** with the approved identity provider where supported; disable or restrict local password authentication where SSO can satisfy requirements. *(SSO centralizes MFA, lifecycle, and revocation.)*
+- **MFA** is required for all SaaS administrators and for all users where supported — especially for apps holding regulated, confidential, financial, HR, customer, source-code, or security data.
+- Administrator roles follow least privilege and are assigned to named accounts; shared admin accounts are prohibited unless an approved exception exists.
+- Review SaaS administrator access, privileged roles, external users, guest users, and high-risk access at least quarterly.
+- Automate user provisioning/deprovisioning via **SCIM**, identity governance, or HR-driven lifecycle workflows where supported.
+- Remove or adjust terminated, transferred, inactive, and expired-contractor accounts per the approved identity lifecycle standard.
+- Service accounts, API tokens, OAuth apps, webhook secrets, integration users, and automation accounts must have named owners, documented purpose, least privilege, approved secret storage, rotation requirements, and review dates.
+- Restrict or govern user consent for third-party applications through an approved consent process where supported.
+- Restrict external sharing, public links, guest collaboration, anonymous access, and data export per data classification and business need.
+- Protect sensitive data with vendor-supported controls — encryption, DLP, sensitivity labels, retention, legal hold, access restrictions, watermarking — where available.
+- Enable SaaS audit logging where supported; forward authentication, admin activity, data export, permission changes, integration changes, external sharing, failed login, and security events to the approved SIEM where feasible.
+- Use vendor-supported secure configuration — session timeouts, password controls (where local accounts are required), IP/device/domain restrictions, and alerting where supported.
+- **Harden insecure vendor defaults** — broad sharing, weak authentication, unapproved AI training, public indexing, unrestricted integrations, excessive admin access — before production use.
+- Document SaaS data retention, deletion, eDiscovery, backup, legal hold, and recovery per business, legal, and regulatory needs.
+- Review SaaS vendors for security posture, breach-notification commitments, data location, subcontractors, compliance reports, support access, encryption, backup, availability, and incident response obligations.
+- Maintain documented **offboarding plans** — data export, retention, account termination, integration removal, DNS changes, contract termination, certificate/key revocation.
+- Monitor high-risk SaaS for configuration drift, risky integrations, excessive permissions, inactive accounts, data exfiltration, and anomalous admin activity at least quarterly.
+- Review **AI features** before enablement; company data must not be used for vendor model training unless explicitly approved by Legal, Privacy, and Information Security.
+
+---
+
+## 18. Server Hardware Requirements
+
+**Why this matters:** Security that starts at the OS is built on sand if the **firmware and management controller** beneath it are compromised. Baseboard management controllers (iDRAC/iLO/IPMI) are full out-of-band computers that can power, reimage, and console the server — they are prime targets and must be hardened first.
+
+Server hardware must be managed as critical infrastructure throughout procurement, deployment, operation, maintenance, and disposal. This applies to physical servers, blade systems, chassis, hypervisor hosts, storage-connected compute nodes, BIOS/UEFI, TPM, HSMs where applicable, and baseboard management controllers (iDRAC, iLO, XClarity Controller, IPMI, or equivalent).
+
+**Minimum requirements:**
+
+- Maintain an inventory with owner, location, rack, serial number, asset tag, warranty/support status, business function, environment, firmware versions, management-controller address, and data classification.
+- Purchase through approved channels; no unsupported, counterfeit, gray-market, or untrusted components. *(Supply-chain integrity matters.)*
+- Install only in approved data centers/server rooms/labs with physical access controls, environmental monitoring, power protection, and visitor logging.
+- Maintain BIOS/UEFI, management-controller, storage-controller, NIC, drive, and chassis firmware on approved versions; remediate per advisory risk.
+- Protect BIOS/UEFI with an administrative password or equivalent where supported.
+- Enable **Secure Boot, TPM, measured boot, hardware root of trust, chassis intrusion detection**, and vendor firmware integrity controls where supported and workload-compatible.
+- Restrict boot order from unauthorized removable media, PXE boot, and external boot devices unless explicitly approved.
+- Place **out-of-band management** interfaces on dedicated management networks, restricted to approved jump hosts/PAWs/management platforms.
+- Change or disable default management-controller accounts and passwords before production use.
+- Management-controller access must use named accounts, centralized authentication, MFA where supported, least-privilege roles, and approved emergency fallback accounts.
+- Disable insecure management protocols (Telnet, HTTP, older IPMI cipher suites, anonymous access, weak TLS) where supported.
+- Replace management-controller certificates with approved-CA certificates where supported.
+- Forward management-controller logging — authentication, remote-console use, virtual-media use, firmware changes, power actions, hardware faults — to the approved log platform where supported.
+- Restrict remote console and virtual media to authorized administrators; disable when not required.
+- Hardware maintenance, parts replacement, RMA, and vendor support access follow approved change control and are logged.
+- Sanitize, encrypt, or destroy removed storage media per the approved media sanitization/data destruction standard.
+- Decommissioned hardware: remove from inventory, wipe/destroy per data classification, disconnect from management networks, revoke certificates/keys/credentials.
+- Spare hardware: physically secured, inventoried, patched before use, and reviewed for firmware currency before production deployment.
+
+---
+
+## 19. Switch and Network Hardware Requirements
+
+**Why this matters:** Network hardware is both a **logical** and a **physical** asset. A rogue optic, an unlocked closet, or an exposed console port can defeat strong logical controls. This section governs the hardware lifecycle and physical protection that underpin every network-config control.
+
+Switch and network hardware must be managed as critical connectivity infrastructure throughout procurement, deployment, operation, maintenance, and disposal. This applies to physical switches, routers, firewalls, wireless appliances, voice gateways, controllers, optics, transceivers, stacking modules, line cards, supervisor modules, power supplies, console ports, and out-of-band management components.
+
+**Minimum requirements:**
+
+- Maintain an inventory with owner, location, rack, serial number, asset tag, model, role, environment, support status, firmware/OS version, management IP, uplink dependencies, and criticality.
+- Purchase through approved channels; no unsupported, counterfeit, gray-market, or untrusted components, optics, modules, or power supplies.
+- Install only in approved network rooms/data centers/closets/cabinets with physical access controls appropriate to the connected network's risk.
+- Core, distribution, firewall, wireless-controller, voice-gateway, and internet-edge hardware must use supported models and vendor-supported firmware/OS releases.
+- Maintain firmware, bootloader, ROMMON, BIOS, controller, module, and line-card software on approved versions; remediate per advisory risk.
+- Physically secure and logically restrict console, USB, auxiliary, management, and out-of-band ports.
+- Segment **out-of-band management** networks from user, server, guest, voice, wireless, and production data networks.
+- Change, disable, or protect default credentials, default SNMP communities, default wireless/controller credentials, and vendor backdoor/recovery accounts before production use.
+- Hardware management access must use named accounts, centralized authentication, least-privilege roles, MFA where supported, and approved emergency fallback accounts.
+- Disable or isolate unused switch ports, router/firewall interfaces, modules, and line-card ports until approved for use.
+- Document, monitor, and test stacking, virtual chassis, vPC, MLAG, HA, supervisor redundancy, and failover components.
+- Protect hardware against unauthorized physical reset, factory reset, cable movement, module removal, **optical tap insertion**, and rogue device connection where feasible.
+- Lock, label, document, and periodically review network closets/cabinets for unauthorized equipment, cabling, rogue access points, unmanaged switches, and environmental risks.
+- Monitor environmental health — power supplies, fans, temperature, optics, interface errors, module status, flash/storage status.
+- Hardware replacement, RMA, module insertion, optics replacement, cabling changes, and physical moves follow approved change control.
+- Decommissioned hardware: erase configurations, revoke certificates/keys, remove management accounts, update inventory, sanitize/destroy storage media.
+- Spare hardware: physically secured, inventoried, patched before use, and validated against approved hardware/firmware standards before deployment.
+
+---
+
+## 20. Evidence and Audit Requirements
+
+**Why this matters:** A control that cannot be evidenced cannot be trusted, audited, or defended to a regulator or insurer. Evidence is how "we hardened it" becomes "we can prove we hardened it" — and it is the difference between a policy and a paper exercise.
+
+System owners must maintain evidence of compliance, including:
+
+- CIS-CAT or equivalent scan results for supported Windows systems.
+- Group Policy, Intune, MDM, or configuration-management reports.
+- Active Directory forest/domain inventory, DC baseline evidence, privileged group reviews, service-account reviews, GPO review evidence, trust reviews, AD replication health, DNS configuration evidence, SIEM forwarding validation, and tested directory-recovery evidence.
+- macOS MDM compliance reports, FileVault escrow evidence, software-update status, local-administrator reviews, EDR status, and configuration-profile evidence.
+- Microsoft 365 Secure Score, CIS assessment results, Conditional Access policy exports, admin-role reviews, application-consent reviews, audit-log retention evidence, Exchange Online protection settings, SharePoint/OneDrive sharing settings, Teams policy exports, Purview/DLP evidence, and SIEM log-forwarding validation.
+- SaaS application inventory, vendor risk reviews, SSO/MFA configuration evidence, admin access reviews, user-lifecycle reports, external-sharing reviews, integration/API-token reviews, audit-log export validation, data-retention evidence, and offboarding records.
+- Server hardware inventory, rack/location records, firmware versions, BIOS/UEFI configuration evidence, management-controller configuration evidence, support status, maintenance records, RMA records, and media-sanitization evidence.
+- Switch and network hardware inventory, firmware/module version evidence, out-of-band management configuration, physical closet/rack access reviews, hardware-health monitoring records, spare-hardware inventory, RMA records, and decommissioning evidence.
+- User/administrator access review evidence, privileged group membership reports, break-glass account test records, service-account owner reviews, API-key reviews, third-party account reviews, and identity-lifecycle tickets.
+- Network device running configuration, startup configuration, and sanitized configuration backups.
+- Palo Alto PA-5220 and Panorama configuration exports, security-policy reviews, content-update status, PAN-OS version evidence, and log-forwarding validation.
+- Meraki Dashboard configuration exports, change logs, API-access reviews, and administrator reviews.
+- Wireless controller or cloud-dashboard configuration evidence.
+- CUCM, gateway, and collaboration administration evidence.
+- Patch and firmware status reports.
+- SIEM log-forwarding validation.
+- Exception approvals and compensating-control records.
+
+Information Security must review compliance **at least quarterly for high-risk systems** and **at least annually for all covered systems**.
+
+---
+
+## 21. Enforcement
+
+Policy without consequence is advice. Systems that do not comply may be **denied production release, isolated from production networks, removed from service, or subjected to compensating controls** until compliant.
+
+Repeated or unauthorized deviations must be reported to Information Security leadership and the relevant system owner.
+
+---
+
+## 22. Review and Maintenance
+
+This policy is a living document because the technologies and threats it governs change continuously. It must be reviewed **at least annually**. Benchmark versions must be checked during each review cycle and after major releases of CIS Benchmarks, server hardware platforms, switch and network hardware platforms, Windows, Microsoft Active Directory, Apple macOS, Microsoft 365/Office 365, major SaaS platforms, Cisco NX-OS, Palo Alto PAN-OS, Meraki firmware, wireless firmware, or Cisco collaboration platforms.
+
+---
+
+## 23. References
+
+- Center for Internet Security, **CIS Benchmarks List**: https://www.cisecurity.org/cis-benchmarks
+- Center for Internet Security, **CIS Critical Security Controls v8/v8.1**: https://www.cisecurity.org/controls/v8
+- CSA **Cloud Controls Matrix** and vendor-provided SaaS security, privacy, logging, identity, and administrator hardening documentation.
+- Vendor **server hardware** security, BIOS/UEFI, TPM, firmware lifecycle, out-of-band management, and media-sanitization documentation.
+- Vendor **network hardware** security, supply chain, firmware lifecycle, out-of-band management, module, optics, and decommissioning documentation.
+- Official **Microsoft** security baseline, Group Policy, Intune, Defender, and Windows Server documentation.
+- Official **Microsoft Active Directory Domain Services**, Group Policy, Kerberos, DNS, privileged access, and forest-recovery documentation.
+- Official **Microsoft 365**, Entra ID, Exchange Online, SharePoint Online, OneDrive, Teams, Defender, Purview, and Intune security documentation.
+- Official **Apple** Platform Deployment, Platform Security, MDM, FileVault, and macOS software-update documentation.
+- Official **Cisco** hardening and secure-management documentation for NX-OS, IOS, IOS XE, Meraki, wireless, and collaboration platforms.
+- Official **Palo Alto Networks** PAN-OS, PA-5200 Series, Panorama, GlobalProtect, and security-policy hardening documentation.
+
+---
+
+## Appendix A — Glossary of Key Concepts
+
+| Term | Plain-language meaning |
+| --- | --- |
+| **CIS Benchmark** | A consensus-developed, product-specific secure-configuration standard. |
+| **CIS Controls** | A prioritized set of 18 safeguard categories; used where no product benchmark exists. |
+| **Level 1 / Level 2** | Essential hygiene vs stricter defense-in-depth profiles within a benchmark. |
+| **CIS-CAT** | A tool that scans a system and scores it against a benchmark. |
+| **Build Kit** | Scripts/GPOs that *apply* a benchmark to accelerate hardening. |
+| **Attack surface** | The sum of all ways an attacker could try to enter or affect a system. |
+| **Least privilege** | Granting the minimum access required to do a job. |
+| **Management/Control plane** | The interfaces and protocols used to administer a device. |
+| **Break-glass account** | A tightly controlled emergency account used only when normal access fails. |
+| **MFA** | Multi-factor authentication — proving identity with more than a password. |
+| **PAW** | Privileged Access Workstation — a hardened device used only for admin tasks. |
+| **gMSA** | Group Managed Service Account — automatically managed credentials for services. |
+| **SIEM** | Security Information and Event Management — central log collection and alerting. |
+| **OOB management** | Out-of-band management — a separate network/path used to administer devices. |
+| **Drift** | Unintended divergence of a system's config from its approved baseline. |
+| **Defense in depth** | Layering multiple independent controls so no single failure is fatal. |
+| **Assume breach** | Designing as if attackers are already inside, to limit and detect their reach. |
